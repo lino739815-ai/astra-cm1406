@@ -1,0 +1,6 @@
+[Service]
+Description=CM1406 Wi-Fi/Bluetooth rfkill unblock (EC bloque au demarrage)
+Type=oneshot
+After=elogind
+Late=5
+Exec=/usr/local/libexec/cm1406/wifi-unblock

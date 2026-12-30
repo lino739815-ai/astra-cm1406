@@ -29,8 +29,15 @@ dmesg 2>/dev/null | grep -iE 'panfrost|panthor|mali|mt8189.*gpu|gpu.*firmware' |
 echo
 echo "--- Wi-Fi / reseau (MT7925 attendu)"
 ls /sys/class/net/ 2>/dev/null || true
-dmesg 2>/dev/null | grep -iE 'mt7925|mt79|firmware.*(fail|error)|PCIe.*14c3' | tail -n 15 || true
-ls /usr/lib/firmware/updates/mediatek/ 2>/dev/null | head -n 20 || true
+lsmod 2>/dev/null | grep -iE 'mt76|mt79|7925|cfg80211|mac80211' || echo "(aucun module mt76 charge)"
+for d in /sys/class/rfkill/rfkill*; do
+  [[ -d "$d" ]] || continue
+  echo "rfkill $(cat "$d/name" 2>/dev/null) type=$(cat "$d/type" 2>/dev/null) state=$(cat "$d/state" 2>/dev/null) (0=bloque,1=debloque,2=dur)"
+done
+command -v nmcli >/dev/null 2>&1 && nmcli device status 2>/dev/null || true
+dmesg 2>/dev/null | grep -iE 'mt7925|mt79|firmware.*(fail|error)|PCIe.*14c3' | tail -n 20 || true
+echo "firmwares MT7925 presents :"
+find /usr/lib/firmware -path '*mt7925*' -type f 2>/dev/null | head -n 20 || true
 
 echo
 echo "--- audio (mt8189_rt5650 attendu)"
