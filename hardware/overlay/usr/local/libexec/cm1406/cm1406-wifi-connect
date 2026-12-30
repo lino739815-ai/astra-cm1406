@@ -1,0 +1,82 @@
+#!/bin/bash
+# CM1406 — connexion Wi-Fi façon port Arch (tarkin-wifi du projet
+# boot-arch-linux-on-CM1406) : profil minimal ssid+psk, PMF/FILS
+# désactivés, MAC d'origine, country=FR. Deux modes :
+#   sudo cm1406-wifi-connect "SSID"         via NetworkManager (profil explicite)
+#   sudo cm1406-wifi-connect --bare "SSID"  supplicant nu + DHCP (copie Arch exacte,
+#                                           coupe court à tout le reste)
+# Après un essai --bare, redémarrez pour retrouver l'état normal.
+set -u
+[[ $EUID -eq 0 ]] || { echo "Lancez en root : sudo $0 [--bare] \"NomDuReseau\"" >&2; exit 1; }
+BARE=0
+[[ "${1:-}" == "--bare" ]] && { BARE=1; shift; }
+WLAN=wlan0
+for i in /sys/class/net/wlan* /sys/class/net/wl*; do
+  [[ -e "$i" ]] && WLAN="$(basename "$i")" && break
+done
+ssid="${1:-}"
+[[ -n "$ssid" ]] || { echo "Usage: sudo $0 [--bare] \"NomDuReseau\""; exit 1; }
+read -r -s -p "Mot de passe Wi-Fi pour '$ssid' (8-63 caracteres) : " pass; echo
+(( ${#pass} >= 8 && ${#pass} <= 63 )) || { echo "Mot de passe invalide (8-63 caracteres)." >&2; exit 1; }
+
+if [[ $BARE == 1 ]]; then
+  echo "--- mode --bare : supplicant nu + DHCP facon Arch (NM hors jeu)"
+  nmcli device set "$WLAN" managed no 2>/dev/null || true
+  pkill wpa_supplicant 2>/dev/null || true
+  sleep 1
+  mkdir -p /etc/wpa_supplicant
+  conf="/etc/wpa_supplicant/wpa_supplicant-$WLAN.conf"
+  tmp="$(mktemp /etc/wpa_supplicant/.cm1406-wifi.XXXXXX)"
+  chmod 600 "$tmp"
+  {
+    echo "ctrl_interface=/run/wpa_supplicant"
+    echo "update_config=1"
+    echo "country=FR"
+    printf '%s\n' "$pass" | wpa_passphrase "$ssid" | sed '/^[[:space:]]*#psk/d'
+  } > "$tmp"
+  mv -f "$tmp" "$conf"
+  chmod 600 "$conf"
+  # L'init Astra peut relancer son service supplicant (Restart=always) :
+  # cette instance-ci garde l'interface tant qu'elle tourne.
+  ok=0
+  for try in 1 2 3; do
+    wpa_supplicant -B -i "$WLAN" -c "$conf" -P "/run/cm1406-wpa-$WLAN.pid" 2>/dev/null && ok=1 && break
+    sleep 1
+  done
+  [[ $ok == 1 ]] || { echo "[!] wpa_supplicant nu n'a pas demarre sur $WLAN (interface deja prise ?)" >&2; exit 1; }
+  st=""
+  for n in $(seq 1 15); do
+    st="$(wpa_cli -i "$WLAN" status 2>/dev/null | grep '^wpa_state=' | cut -d= -f2)"
+    [[ "$st" == "COMPLETED" ]] && break
+    sleep 1
+  done
+  echo "wpa_state=${st:-inconnu} (COMPLETED = associe)"
+  if command -v dhclient >/dev/null 2>&1; then
+    dhclient -1 "$WLAN" || true
+  elif command -v udhcpc >/dev/null 2>&1; then
+    udhcpc -i "$WLAN" -n -q || true
+  elif command -v dhcpcd >/dev/null 2>&1; then
+    dhcpcd -w "$WLAN" || true
+  else
+    echo "[!] aucun client DHCP trouve (dhclient/udhcpc/dhcpcd)" >&2
+  fi
+else
+  echo "--- mode NM : profil explicite facon Arch"
+  con="cm1406-$ssid"
+  nmcli connection delete "$con" >/dev/null 2>&1 || true
+  nmcli connection add type wifi con-name "$con" ifname "$WLAN" ssid "$ssid" \
+    wifi.mode infrastructure wifi-sec.key-mgmt wpa-psk wifi-sec.psk "$pass" || exit 1
+  nmcli connection modify "$con" wifi-sec.pmf disable 2>/dev/null || true
+  nmcli connection modify "$con" wifi-sec.fils disable 2>/dev/null || true
+  nmcli connection modify "$con" wifi.cloned-mac-address preserve 2>/dev/null || true
+  nmcli connection modify "$con" wifi.mlo disable 2>/dev/null || true
+  nmcli connection up "$con" || true
+  sleep 2
+fi
+
+echo "--- etat final"
+nmcli device status 2>/dev/null | grep -E "DEVICE|$WLAN" || true
+command -v iw >/dev/null 2>&1 && iw dev "$WLAN" link 2>/dev/null || true
+ip -br addr show "$WLAN" 2>/dev/null || true
+echo "--- dernieres erreurs d'association (journal NM)"
+grep -iE 'assoc|auth|deauth|4way|handshake|fail' /var/log/astra/network.log 2>/dev/null | tail -n 10 || true

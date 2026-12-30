@@ -136,6 +136,15 @@ if [[ -d /lib/firmware/mediatek/mt7925 ]]; then
   cp -a /lib/firmware/mediatek/mt7925/. "$FW_DIR/"
   echo "--- firmwares MT7925 ChromeOS recopies (priorite sur ceux de l'ISO)"
 fi
+# Terrain 13 (recette Arch) : le port fonctionnel copie TOUT /lib/firmware
+# de ChromeOS, dont regulatory.db (lu par cfg80211 pour les regles FR).
+# On recopie au minimum regulatory.db aux deux emplacements possibles.
+if [[ -s /lib/firmware/regulatory.db ]]; then
+  mkdir -p "$MNT/usr/lib/firmware/updates"
+  cp -a /lib/firmware/regulatory.db "$MNT/usr/lib/firmware/regulatory.db"
+  cp -a /lib/firmware/regulatory.db "$MNT/usr/lib/firmware/updates/regulatory.db"
+  echo "--- regulatory.db ChromeOS recopie (regles FR pour cfg80211)"
+fi
 provision_iw "$MNT"
 
 # 2.+3.+4. Overlay a jour (modules, service rfkill, autodiagnostic)
@@ -150,6 +159,8 @@ if [[ -d "$OVERLAY" ]]; then
     "$MNT/usr/local/libexec/cm1406/wifi-unblock"
   install -D -m 755 "$OVERLAY/usr/local/libexec/cm1406/wifi-diag" \
     "$MNT/usr/local/libexec/cm1406/wifi-diag"
+  install -D -m 755 "$OVERLAY/usr/local/libexec/cm1406/cm1406-wifi-connect" \
+    "$MNT/usr/local/libexec/cm1406/cm1406-wifi-connect"
   install -D -m 755 "$OVERLAY/etc/NetworkManager/dispatcher.d/01-cm1406-rfkill" \
     "$MNT/etc/NetworkManager/dispatcher.d/01-cm1406-rfkill"
   install -D -m 600 "$OVERLAY/etc/wpa_supplicant/wpa_supplicant.conf" \

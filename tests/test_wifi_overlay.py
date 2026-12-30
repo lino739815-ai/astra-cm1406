@@ -195,6 +195,21 @@ class TestWifiOverlay(unittest.TestCase):
         self.assertIn("wpa_cli -i", diag)
         self.assertIn("erreurs d'association recentes", diag)
 
+    def test_terrain13_recette_arch(self):
+        # Port Arch : pas de NM dans le recette d'origine — un profil
+        # minimal (ssid+psk via wpa_passphrase bare), country=FR, et
+        # regulatory.db ChromeOS recopie par fix-wifi.
+        script = ROOT / "hardware/overlay/usr/local/libexec/cm1406/cm1406-wifi-connect"
+        self.assertTrue(script.exists())
+        text = script.read_text()
+        for needle in ("wpa_passphrase", "country=FR", "managed no",
+                       "wifi-sec.key-mgmt wpa-psk", "wifi-sec.pmf disable",
+                       "dhclient"):
+            self.assertIn(needle, text)
+        fix = (ROOT / "scripts/fix-wifi.sh").read_text()
+        self.assertIn("cm1406-wifi-connect", fix)
+        self.assertIn("regulatory.db", fix)
+
 
 if __name__ == "__main__":
     unittest.main()

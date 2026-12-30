@@ -240,6 +240,19 @@ modules correspondants ne sont pas sur la clé.
    décisif intégré au verdict : un réseau **ouvert** qui passe = faute
    d'authentification (mot de passe / disposition clavier) ; qui échoue
    aussi = association (bande, profil, domaine).
+   Terrain 13 (recette du port Arch `tarkin-wifi`, qui fonctionne sur le
+   même matériel) : **aucun NetworkManager** — `wpa_supplicant@wlan0`
+   nu + systemd-networkd, profil minimal (`ssid` hex + `psk` via
+   `wpa_passphrase`, `key_mgmt=WPA-PSK` en mode installateur), seul
+   réglage réglementaire = `country=` dans le fichier supplicant,
+   **aucun** hack cmdline/modprobe/rfkill/powersave, et copie intégrale
+   de `/lib/firmware` ChromeOS (dont `regulatory.db`) vers
+   `usr/lib/firmware/updates/`. Adaptation Astra (l'assistant reste sur
+   NM) : nouveau script `cm1406-wifi-connect` — mode NM à profil
+   explicite façon Arch (PMF/FILS off, MAC préservée), et mode `--bare`
+   qui réplique l'original (supplicant nu sur l'interface + DHCP) ;
+   `fix-wifi.sh` recopie aussi `regulatory.db` ChromeOS aux deux
+   emplacements firmware.
 8. Son : sortie haut-parleurs, volume F13/F14 ; casque (jack) si dispo.
 9. Luminosité F6/F7, rétroéclairage F8 ; luminosité via centre de contrôle.
 10. Repli : `set-cmdline.sh <cle> --basic` puis redémarrage ; retour `--normal`.
