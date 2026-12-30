@@ -170,6 +170,17 @@ modules correspondants ne sont pas sur la clé.
    machine — sauf dock Ethernet, la carte et ses antennes fonctionnent.
    Reste à trancher par les données : sortie `wifi-diag` (domaine vu
    par le noyau, journal NM, compte NO-IR, scan wpa_cli/iw).
+   Bug terrain 7 (sortie wifi-diag reçue) : rfkill=1, radio enabled,
+   `country=FR` présent, firmwares présents ×2 — mais **état NM
+   `unavailable`**, **aucune ligne cfg80211 de pays dans dmesg**, scan
+   wpa_cli forcé = 0, et **iw toujours absent** : la fourniture par
+   extraction `.deb` sur ChromeOS a échoué en silence (avertissement
+   non relayé). Remplacement : release `tools-v*` (workflow
+   `build-tools.yml` : .deb épinglés extraits en CI, archive
+   `astra-cm1406-tools-X.tar.gz`, extraction `tar -xzf` sur l'appareil,
+   auto-test `iw --version`). `wifi-diag` dump désormais les dernières
+   lignes cfg80211, les `GENERAL.CAPABILITIES` NM et journalise la
+   raison du `unavailable` pour trancher au prochain passage.
 8. Son : sortie haut-parleurs, volume F13/F14 ; casque (jack) si dispo.
 9. Luminosité F6/F7, rétroéclairage F8 ; luminosité via centre de contrôle.
 10. Repli : `set-cmdline.sh <cle> --basic` puis redémarrage ; retour `--normal`.

@@ -23,10 +23,12 @@ command -v rfkill >/dev/null 2>&1 && rfkill list || {
 }
 echo "--- NetworkManager"
 command -v nmcli >/dev/null 2>&1 && { nmcli radio all; nmcli device status; } || echo "(nmcli absent)"
+command -v iw >/dev/null 2>&1 || echo "(iw ABSENT du rootfs : fix-wifi.sh aurait du l'installer — relevez son message [!] dans sa sortie)"
+[[ -n "$WLAN" ]] && nmcli -f GENERAL.DEVICE,GENERAL.TYPE,GENERAL.STATE,GENERAL.CAPABILITIES device show "$WLAN" 2>/dev/null || true
 echo "--- MAC randomisee au scan (conf NM)"
 grep -rh '^wifi.scan-rand-mac-address' /etc/NetworkManager/conf.d/ 2>/dev/null || echo "(defaut NM)"
 echo "--- journal NetworkManager (scan/supplicant/erreurs)"
-grep -iE 'scan|supplicant|regdom|country|error|fail' /var/log/astra/network.log 2>/dev/null | tail -n 25 || echo "(journal NM illisible/absent)"
+grep -iE "scan|supplicant|regdom|country|error|fail|unavailable|${WLAN:-wlan0}" /var/log/astra/network.log 2>/dev/null | tail -n 35 || echo "(journal NM illisible/absent)"
 echo "--- domaine reglementaire"
 command -v iw >/dev/null 2>&1 && iw reg get 2>/dev/null | sed -n '1,3p' || echo "(iw absent : pays fixe par wpa_supplicant au demarrage)"
 grep '^country=' /etc/wpa_supplicant/wpa_supplicant.conf 2>/dev/null || echo "(country absent de wpa_supplicant.conf)"
@@ -41,8 +43,8 @@ echo "--- firmwares MT7925 presents"
 find /usr/lib/firmware -path '*mt7925*' -type f 2>/dev/null || true
 echo "--- erreurs firmware recentes (dmesg)"
 dmesg 2>/dev/null | grep -iE 'mt7925|firmware.*(fail|error|not found)' | tail -n 10 || true
-echo "--- domaine vu par le noyau (dmesg cfg80211 : pays enregistre ?)"
-dmesg 2>/dev/null | grep -iE 'cfg80211:.*(country|regulatory domain)' | tail -n 6 || echo "(aucune ligne cfg80211 pays dans dmesg)"
+echo "--- domaine vu par le noyau (dmesg cfg80211, dernieres lignes)"
+dmesg 2>/dev/null | grep -iE 'cfg80211|regulatory' | tail -n 15 || echo "(aucune ligne cfg80211 dans dmesg)"
 
 echo "--- scan force sur ${WLAN:-?} (peut prendre ~15 s)"
 SCAN_N=0; BEST=""

@@ -127,6 +127,11 @@ if grep -qx 'wifi.scan-rand-mac-address=no' "$R/etc/NetworkManager/conf.d/zz-cm1
 else
   problem "scan-rand-mac non desactive pour le MT7925 — sudo bash scripts/fix-wifi.sh"
 fi
+if [[ -x "$R/usr/sbin/iw" ]]; then
+  ok "outil iw present (reglage radio a chaud, diagnostic complet)"
+else
+  problem "outil iw ABSENT du rootfs — sudo bash scripts/fix-wifi.sh (release tools)"
+fi
 
 # fstab coherente avec la cle
 want_uuid="$(cgpt show -i 2 -u "$DEV" 2>/dev/null | tr '[:upper:]' '[:lower:]')"

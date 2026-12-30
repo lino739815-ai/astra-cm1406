@@ -436,96 +436,38 @@ ensure_mt7925_firmware() {
   [[ -z "$missing" ]] || echo "[!] Firmwares MT7925 toujours absents du rootfs:$missing (Wi-Fi muet probable)" >&2
   return 0
 }
-# Outil iw : absent de l'ISO Astra (constat terrain). Meme fourniture que
-# scripts/fix-wifi.sh : .deb Debian arm64, extraction python3 (ar+lzma
-# stdlib) sinon ar+tar, auto-test, copie dans le rootfs. Echec = warning.
-IW_DEB_URL="https://deb.debian.org/debian/pool/main/i/iw/iw_5.19-1_arm64.deb"
-GENL_DEB_URLS=(
-  "https://deb.debian.org/debian/pool/main/libn/libnl3/libnl-genl-3-200_3.7.0-0.2+b1_arm64.deb"
-  "https://deb.debian.org/debian/pool/main/libn/libnl3/libnl-genl-3-200_3.7.0-2_arm64.deb"
-)
-deb_extract_want() { # deb dest motifs... : extrait les membres data.tar demandes
-  local deb="$1" dest="$2"; shift 2
-  mkdir -p "$dest"
-  if command -v python3 >/dev/null 2>&1; then
-    python3 - "$deb" "$dest" "$@" <<'PYEOF'
-import sys, tarfile
-deb, dest = sys.argv[1], sys.argv[2]
-wants = [w[2:] if w.startswith('./') else w for w in sys.argv[3:]]
-d = open(deb, 'rb').read()
-if d[:8] != b'!<arch>\n':
-    sys.exit('pas une archive ar')
-off, data = 8, None
-while off + 60 <= len(d):
-    hdr = d[off:off+60]
-    name = hdr[0:16].decode('ascii', 'replace').strip()
-    try:
-        size = int(hdr[48:58].decode().strip() or 0)
-    except ValueError:
-        break
-    if name.startswith('data.tar'):
-        data = d[off+60:off+60+size]
-        break
-    off += 60 + size + (size & 1)
-if data is None:
-    sys.exit('data.tar absent')
-open(dest + '.tar', 'wb').write(data)
-tf = tarfile.open(dest + '.tar', 'r:*')
-found = False
-for m in tf.getmembers():
-    n = m.name[2:] if m.name.startswith('./') else m.name
-    if any(n.rstrip('/') == w.rstrip('/') or n.startswith(w) for w in wants):
-        try:
-            tf.extract(m, dest, filter='fully_trusted')
-        except TypeError:
-            tf.extract(m, dest)
-        found = True
-sys.exit(0 if found else 1)
-PYEOF
-    return $?
-  fi
-  local arx=""
-  command -v ar >/dev/null 2>&1 && arx="ar x"
-  [[ -z "$arx" ]] && command -v busybox >/dev/null 2>&1 && arx="busybox ar x"
-  [[ -n "$arx" ]] || return 1
-  ( cd "$dest" && $arx "$deb" ) || return 1
-  mkdir -p "$dest/x"
-  tar -xJf "$dest"/data.tar.xz -C "$dest/x" || return 1
-  return 0
-}
+# Outil iw : absent de l'ISO Astra (constat terrain). Fourni via la
+# release "tools-vX.Y.Z" du depot (archive .tar.gz autonome, workflow
+# build-tools) : extraction au simple tar, aucun parseur .deb sur le
+# Chromebook. Echec = avertissement seulement : country=FR (overlay)
+# reste le mecanisme principal du pays reglementaire.
+TOOLS_VERSION="0.1.0"
+TOOLS_URL="https://github.com/lino739815-ai/astra-cm1406/releases/download/tools-v${TOOLS_VERSION}/astra-cm1406-tools-${TOOLS_VERSION}.tar.gz"
 provision_iw() { # racine du rootfs assemblee
-  local mnt="$1" tmp iwbin genl_path libdir u ok=""
+  local mnt="$1" tmp iwbin libdir
   if [[ -x "$mnt/usr/sbin/iw" ]]; then
     echo "   [ok] iw deja present dans le rootfs"
     return 0
   fi
   tmp="$(mktemp -d)" || return 0
-  echo "   recuperation de l'outil iw (absent de l'ISO Astra)..."
-  if ! curl --fail -sS --location --max-time 60 "$IW_DEB_URL" -o "$tmp/iw.deb" 2>/dev/null; then
-    echo "   [!] telechargement de iw echoue (reseau ?) : pas d'iw, country=FR reste le mecanisme actif." >&2
+  echo "   recuperation des outils astra-cm1406 (iw, absent de l'ISO)..."
+  if ! curl --fail -sS --location --max-time 120 "$TOOLS_URL" -o "$tmp/tools.tar.gz" 2>/dev/null; then
+    echo "   [!] telechargement des outils echoue (reseau ? release tools-v${TOOLS_VERSION} absente ?) : iw non installe, country=FR reste actif." >&2
     rm -rf "$tmp"; return 0
   fi
-  for u in "${GENL_DEB_URLS[@]}"; do
-    if curl --fail -sS --location --max-time 60 "$u" -o "$tmp/genl.deb" 2>/dev/null; then ok=1; break; fi
-  done
-  if [[ -z "$ok" ]]; then
-    echo "   [!] telechargement de libnl-genl echoue : iw non installe (country=FR reste actif)." >&2
+  mkdir -p "$tmp/x"
+  if ! tar -xzf "$tmp/tools.tar.gz" -C "$tmp/x" 2>/dev/null; then
+    echo "   [!] archive outils illisible : iw non installe." >&2
     rm -rf "$tmp"; return 0
   fi
-  if ! deb_extract_want "$tmp/iw.deb" "$tmp/iwx" "usr/sbin/iw" \
-     || ! deb_extract_want "$tmp/genl.deb" "$tmp/libx" "usr/lib/aarch64-linux-gnu/libnl-genl-3-200.so.200"; then
-    echo "   [!] extraction des .deb impossible ici (ni python3 ni ar+tar) : iw non installe." >&2
-    rm -rf "$tmp"; return 0
-  fi
-  iwbin="$(find "$tmp/iwx" -name iw -type f 2>/dev/null | head -n 1 || true)"
-  genl_path="$(find "$tmp/libx" -name 'libnl-genl-3-200.so.200' 2>/dev/null | head -n 1 || true)"
-  libdir="$(dirname "$genl_path")"
-  if [[ -z "$iwbin" || -z "$genl_path" || ! -d "$libdir" ]]; then
-    echo "   [!] fichiers iw/libnl-genl introuvables apres extraction : non installe." >&2
+  iwbin="$tmp/x/usr/sbin/iw"
+  libdir="$tmp/x/usr/lib/aarch64-linux-gnu"
+  if [[ ! -x "$iwbin" || ! -e "$libdir/libnl-genl-3-200.so.200" ]]; then
+    echo "   [!] contenu de l'archive outils inattendu : iw non installe." >&2
     rm -rf "$tmp"; return 0
   fi
   if ! LD_LIBRARY_PATH="$libdir" "$iwbin" --version >/dev/null 2>&1; then
-    echo "   [!] iw extrait ne demarre pas sur cet appareil : non installe." >&2
+    echo "   [!] iw de l'archive outils ne demarre pas sur cet appareil : non installe." >&2
     rm -rf "$tmp"; return 0
   fi
   if ! install -D -m 755 "$iwbin" "$mnt/usr/sbin/iw"; then

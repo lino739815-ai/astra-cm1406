@@ -1,0 +1,76 @@
+name: build-tools
+
+# Construit astra-cm1406-tools-<version>.tar.gz : l'outil iw (absent de
+# l'ISO Astra) + sa lib libnl-genl, extraits des .deb Debian arm64
+# epingles. Publie en release "tools-v<version>" (tag tools-v*).
+# fix-wifi.sh et l'installeur telechargent cette archive et l'extrait
+# au simple "tar -xzf" : aucun parseur .deb sur le Chromebook.
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "tools-v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        id: ver
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            echo "version=${GITHUB_REF_NAME#tools-v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=$(cat VERSION)" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Telecharger les .deb Debian arm64 (epingles, avec repli)
+        run: |
+          set -euo pipefail
+          mkdir -p debs
+          curl -fL --retry 3 -o debs/iw.deb \
+            "https://deb.debian.org/debian/pool/main/i/iw/iw_5.19-1_arm64.deb"
+          ok=""
+          for u in \
+            "https://deb.debian.org/debian/pool/main/libn/libnl3/libnl-genl-3-200_3.7.0-0.2+b1_arm64.deb" \
+            "https://deb.debian.org/debian/pool/main/libn/libnl3/libnl-genl-3-200_3.7.0-2_arm64.deb"; do
+            if curl -fL --retry 2 -o debs/genl.deb "$u"; then ok=1; break; fi
+          done
+          [ -n "$ok" ] || { echo "libnl-genl introuvable dans le pool Debian" >&2; exit 1; }
+          ls -l debs
+
+      - name: Extraire et assembler l'archive outils
+        run: |
+          set -euo pipefail
+          rm -rf x out dist
+          mkdir -p x out/usr/sbin out/usr/lib/aarch64-linux-gnu dist
+          dpkg-deb -x debs/iw.deb x/iw
+          dpkg-deb -x debs/genl.deb x/genl
+          install -m 755 x/iw/usr/sbin/iw out/usr/sbin/iw
+          cp -a x/genl/usr/lib/aarch64-linux-gnu/libnl-genl-3-200.so.200* \
+            out/usr/lib/aarch64-linux-gnu/
+          # Garde-fou : ELF aarch64 uniquement (le Chromebook est arm64)
+          file out/usr/sbin/iw | tee /tmp/file-iw.txt
+          grep -qi "aarch64" /tmp/file-iw.txt
+          tar --sort=name --owner=0 --group=0 --numeric-owner -czf \
+            "dist/astra-cm1406-tools-${{ steps.ver.outputs.version }}.tar.gz" -C out usr
+          cd dist && sha256sum *.tar.gz > *.tar.gz.sha256 && ls -l && cat *.sha256
+
+      - name: Artefact (workflow_dispatch)
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: astra-cm1406-tools-${{ steps.ver.outputs.version }}
+          path: dist/
+
+      - name: Release (tags tools-v*)
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
