@@ -156,6 +156,13 @@ if [[ -d "$OVERLAY" ]]; then
     "$MNT/etc/wpa_supplicant/wpa_supplicant.conf"
   install -D -m 644 "$OVERLAY/etc/NetworkManager/conf.d/zz-cm1406.conf" \
     "$MNT/etc/NetworkManager/conf.d/zz-cm1406.conf"
+  # Terrain 12 : les profils Wi-Fi crees AVANT les defauts globaux
+  # (terrain 11 : PMF/FILS off, bande bg, MLO off) peuvent avoir fige
+  # d'anciennes valeurs dans leur keyfile. On les supprime : ils seront
+  # recrees par l'assistant avec les defauts actuels au prochain essai.
+  # (Le mot de passe du reseau devra etre retape une fois.)
+  rm -f "$MNT"/etc/NetworkManager/system-connections/*.nmconnection
+  echo "--- anciens profils Wi-Fi NM supprimes (ils seront recrees aux defauts terrain 11)"
   install -D -m 644 "$OVERLAY/etc/modprobe.d/cfg80211.conf" \
     "$MNT/etc/modprobe.d/cfg80211.conf"
   install -D -m 755 "$OVERLAY/usr/local/libexec/cm1406/bootcheck" \
@@ -184,7 +191,9 @@ Verification sur la cle : iw=$V_IW | service wpa-supplicant=$V_SUP | $V_CTRY
 (ATTENTION si un element est ABSENT : recopiez-moi la sortie complete ci-dessus.)
 Redemarrez sur la cle (eteindre, rallumer, Ctrl+U) : dans l'assistant
 Astra, la page reseau doit lister les Wi-Fi a portee, et la connexion
-doit passer. Controle rapide apres demarrage (terminal Astra, sudo -i) :
+doit passer (les anciens profils Wi-Fi ont ete supprimes : re-tapez le
+mot de passe du reseau une fois). Controle rapide apres demarrage
+(terminal Astra, sudo -i) :
   iw reg get | head -3     (doit afficher country FR)
 Si toujours aucun reseau ou connexion impossible : depuis ChromeOS, lancez
   sudo bash scripts/check-usb.sh

@@ -185,6 +185,16 @@ class TestWifiOverlay(unittest.TestCase):
         fix = (ROOT / "scripts/fix-wifi.sh").read_text()
         self.assertIn("wifi-diag", fix)
 
+    def test_terrain12_profils_purges_et_diag_assoc(self):
+        # Les keyfiles crees avant les defauts terrain 11 peuvent figer
+        # d'anciennes valeurs : fix-wifi les supprime (routes recrees).
+        fix = (ROOT / "scripts/fix-wifi.sh").read_text()
+        self.assertIn("system-connections/*.nmconnection", fix)
+        # Le diag doit montrer l'etat d'association et les erreurs assoc.
+        diag = (ROOT / "hardware/overlay/usr/local/libexec/cm1406/wifi-diag").read_text()
+        self.assertIn("wpa_cli -i", diag)
+        self.assertIn("erreurs d'association recentes", diag)
+
 
 if __name__ == "__main__":
     unittest.main()
