@@ -84,7 +84,7 @@ Après une **mise à jour ChromeOS**, le noyau en cours change : la clé garde l
 
 Testé sur CM1406 **par le port Arch** (même noyau ChromeOS, mêmes firmwares — donc acquis pour la plate-forme) ; **à confirmer sous Astra** tant que le premier test matériel du port n'a pas eu lieu :
 
-- ✅ amorçage USB en mode Développeur, écran/clavier/touchpad intégrés, Wi-Fi MT7925
+- ✅ amorçage USB en mode Développeur, écran/clavier/touchpad intégrés — testés sous Astra sur l'appareil (l'assistant démarre). Wi-Fi MT7925 : ✅ sous le port Arch, bug de firmwares manquants sous Astra 0.1.0 corrigé en 0.1.1 (`fix-wifi.sh` pour les clés existantes, test matériel en attente)
 - ✅ audio (carte `mt8189_rt5650`, profils UCM et règles WirePlumber repris et adaptés dans `hardware/overlay/`)
 - ❓ GPU Mali-G57 : le bureau Astra est un compositeur DRM/KMS qui dessine via Mesa/EGL (Panfrost ou Panthor selon le module du noyau 6.6 ChromeOS) avec repli logiciel automatique — le module réellement présent et la compatibilité Mesa ↔ noyau sont **le point à valider en premier** (journal `cm1406.log`)
 - ❓ rétroéclairage clavier, micro casque, jack 3,5 mm, tactile : non confirmés (déjà incertains sous le port Arch)

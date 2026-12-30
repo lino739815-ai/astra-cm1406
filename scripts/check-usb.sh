@@ -98,6 +98,20 @@ if [[ -d "$R/usr/lib/firmware/updates/mediatek" ]]; then
 else
   problem "firmwares ChromeOS (firmware/updates) introuvables ou incomplets dans le rootfs"
 fi
+# Les 3 blobs MT7925 que le pilote demande par leur nom linux-firmware :
+# absents = pas d'interface Wi-Fi (constat sur l'appareil, correctif 0.1.1).
+for blob in WIFI_MT7925_PATCH_MCU_1_1_hdr.bin WIFI_RAM_CODE_MT7925_1_1.bin BT_RAM_CODE_MT7925_1_1_hdr.bin; do
+  if find "$R/usr/lib/firmware" -name "$blob" -size +0c 2>/dev/null | grep -q .; then
+    ok "firmware MT7925 $blob present"
+  else
+    problem "firmware MT7925 $blob ABSENT du rootfs — sudo bash scripts/fix-wifi.sh"
+  fi
+done
+if grep -q '^mt7925e' "$R/etc/modules-load.d/astra-cm1406.conf" 2>/dev/null; then
+  ok "modules-load charge mt7925e explicitement"
+else
+  problem "modules-load ne charge pas mt7925e — sudo bash scripts/fix-wifi.sh"
+fi
 
 # fstab coherente avec la cle
 want_uuid="$(cgpt show -i 2 -u "$DEV" 2>/dev/null | tr '[:upper:]' '[:lower:]')"

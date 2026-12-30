@@ -408,6 +408,34 @@ else
 fi
 
 # --- Modules et firmwares ChromeOS, fstab, marqueurs -------------------------
+# Firmware MT7925 : ChromeOS ne fournit pas toujours les 3 blobs que le
+# pilote mt7925e demande sous leurs noms linux-firmware (constat du port
+# Arch sur ce meme appareil : sans eux, pas d'interface Wi-Fi). On les
+# telecharge depuis linux-firmware quand ils manquent — aussi en reprise
+# d'une installation interrompue (verification rapide, aucun re-telechargement
+# si deja presents).
+MT7925_FW_URL="https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/mediatek/mt7925"
+MT7925_FW_BLOBS=(WIFI_MT7925_PATCH_MCU_1_1_hdr.bin WIFI_RAM_CODE_MT7925_1_1.bin BT_RAM_CODE_MT7925_1_1_hdr.bin)
+ensure_mt7925_firmware() {
+  local mnt="$1" fw_dir="$1/usr/lib/firmware/updates/mediatek/mt7925" blob missing=""
+  mkdir -p "$fw_dir"
+  for blob in "${MT7925_FW_BLOBS[@]}"; do
+    [[ -s "$fw_dir/$blob" || -s "$mnt/usr/lib/firmware/mediatek/mt7925/$blob" ]] && continue
+    echo "   [!] Firmware MT7925 $blob absent du rootfs, telechargement depuis linux-firmware..."
+    if curl --fail --location --show-error --proto-redir =https --max-time 120 \
+         "$MT7925_FW_URL/$blob" -o "$fw_dir/$blob.tmp" 2>/dev/null && [[ -s "$fw_dir/$blob.tmp" ]]; then
+      mv -f "$fw_dir/$blob.tmp" "$fw_dir/$blob"
+    else
+      rm -f "$fw_dir/$blob.tmp"
+      echo "   [!] $blob indisponible en telechargement : le Wi-Fi MT7925 risque de ne pas demarrer." >&2
+    fi
+  done
+  for blob in "${MT7925_FW_BLOBS[@]}"; do
+    [[ -s "$fw_dir/$blob" || -s "$mnt/usr/lib/firmware/mediatek/mt7925/$blob" ]] || missing+=" $blob"
+  done
+  [[ -z "$missing" ]] || echo "[!] Firmwares MT7925 toujours absents du rootfs:$missing (Wi-Fi muet probable)" >&2
+  return 0
+}
 if (( RESUMING )) && step_done inject && [[ -d "$MNT/usr/lib/modules/$KVER" ]]; then
   echo "== [reprise] Modules ChromeOS ($KVER) deja en place."
 else

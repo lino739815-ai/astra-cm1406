@@ -118,8 +118,12 @@ modules correspondants ne sont pas sur la clé.
 5. Assistant Astra : affichage, clavier (AZERTY/QWERTY), touchpad.
 6. Bureau ouvert : `cm1406.log` — relever le pilote GPU (`card*/device/driver`),
    présence de `/dev/dri/renderD128`, erreurs firmware MT7925.
-7. Wi-Fi : associer un réseau dans l'assistant ; vérifier dans les journaux
-   NetworkManager (`/var/log/astra/network.log`).
+7. Wi-Fi (bug 0.1.0 : « Recherche de réseaux… » sans aucun réseau —
+   firmwares linux-firmware MT7925 absents du rootfs, corrigé en 0.1.1) :
+   associer un réseau dans l'assistant ; vérifier dans les journaux
+   NetworkManager (`/var/log/astra/network.log`). Clés 0.1.0 déjà installées :
+   `sudo bash scripts/fix-wifi.sh` depuis ChromeOS (télécharge les 3 blobs,
+   charge `mt7925e` au boot, débloque le rfkill — sans réinstaller).
 8. Son : sortie haut-parleurs, volume F13/F14 ; casque (jack) si dispo.
 9. Luminosité F6/F7, rétroéclairage F8 ; luminosité via centre de contrôle.
 10. Repli : `set-cmdline.sh <cle> --basic` puis redémarrage ; retour `--normal`.
