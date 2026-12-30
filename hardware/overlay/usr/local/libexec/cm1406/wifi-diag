@@ -1,0 +1,71 @@
+#!/bin/bash
+# CM1406 — diagnostic Wi-Fi cible. A lancer dans un terminal Astra
+# (utilisateur connecte, sudo pour la partie brute) :
+#   sudo /usr/local/libexec/cm1406/wifi-diag
+#
+# But : trancher entre logiciel (rfkill / radio NM / domaine reglementaire)
+# et materiel (antenne MT7925 deconnectee ou cable coaxial mal clippe).
+# Lecture seule, sauf un scan force (inoffensif).
+# Verdicts imprimes a la fin du rapport.
+set -u
+WLAN=""
+for i in /sys/class/net/wlan* /sys/class/net/wl*; do
+  [[ -e "$i" ]] && WLAN="$(basename "$i")" && break
+done
+
+echo "=== cm1406 wifi-diag $(date '+%F %T') ** interface: ${WLAN:-AUCUNE} ==="
+echo "--- rfkill (0=bloque, 1=debloque, 2=blocage dur EC)"
+command -v rfkill >/dev/null 2>&1 && rfkill list || {
+  for d in /sys/class/rfkill/rfkill*; do
+    [[ -d "$d" ]] || continue
+    echo "$(basename "$d") name=$(cat "$d/name" 2>/dev/null) type=$(cat "$d/type" 2>/dev/null) state=$(cat "$d/state" 2>/dev/null)"
+  done
+}
+echo "--- NetworkManager"
+command -v nmcli >/dev/null 2>&1 && { nmcli radio all; nmcli device status; } || echo "(nmcli absent)"
+echo "--- domaine reglementaire"
+command -v iw >/dev/null 2>&1 && iw reg get 2>/dev/null | sed -n '1,3p' || echo "(iw absent)"
+[[ -n "$WLAN" ]] && command -v iw >/dev/null 2>&1 && iw dev "$WLAN" info 2>/dev/null || true
+echo "--- journal deblocage"
+tail -n 20 /var/log/astra/cm1406-wifi.log 2>/dev/null || echo "(pas de journal : le service n'a pas tourne ?)"
+echo "--- firmwares MT7925 presents"
+find /usr/lib/firmware -path '*mt7925*' -type f 2>/dev/null || true
+echo "--- erreurs firmware recentes (dmesg)"
+dmesg 2>/dev/null | grep -iE 'mt7925|firmware.*(fail|error|not found)' | tail -n 10 || true
+
+echo "--- scan force sur ${WLAN:-?} (peut prendre ~15 s)"
+SCAN_N=0; BEST=""
+if [[ -n "$WLAN" ]] && command -v iw >/dev/null 2>&1; then
+  scan="$(timeout 30 iw dev "$WLAN" scan 2>/dev/null || true)"
+  SCAN_N="$(printf '%s\n' "$scan" | grep -c '^BSS ' || true)"
+  BEST="$(printf '%s\n' "$scan" | grep 'signal:' | sort -t' ' -k2 -n -r | head -n 1 | sed 's/^ *//')"
+  echo "reseaux vus : $SCAN_N ; plus fort signal : ${BEST:-aucun}"
+  printf '%s\n' "$scan" | grep -E 'freq:|signal:|SSID:' | head -n 45 || true
+else
+  echo "(scan impossible : pas d'interface wlan ou pas de iw)"
+fi
+
+echo
+echo "=== verdict ==="
+blocked=0
+for d in /sys/class/rfkill/rfkill*; do
+  [[ -d "$d" ]] || continue
+  case "$(cat "$d/type" 2>/dev/null)" in
+    wlan) [[ "$(cat "$d/state" 2>/dev/null)" != "1" ]] && blocked=1 ;;
+  esac
+done
+if [[ -z "$WLAN" ]]; then
+  echo "AUCUNE interface Wi-Fi : pilote/firmware en cause (voir dmesg ci-dessus), PAS l'antenne."
+elif [[ $blocked -eq 1 ]]; then
+  echo "RFKILL encore bloque malgre le service : relancez-le (sudo /usr/local/libexec/cm1406/wifi-unblock), sinon blocage dur de l'EC (redemarrage a froid)."
+elif [[ "$SCAN_N" == "0" ]]; then
+  echo "Pilote OK, radio debloquee, scan force VIDE : suspect materiel = ANTENNE."
+  echo "Test : rapprochez-vous a <2 m de la box ; si toujours rien alors que le"
+  echo "telephone voit le reseau, l'antenne (fils coaxiaux clipses sur la carte"
+  echo "MT7925, sous le capot arriere) est deconnectee : machine ETEINTE, ouvrez,"
+  echo "reclipser les connecteurs, retestez. Sur ChromeOS, le Wi-Fi fonctionne-t-il ?"
+else
+  echo "Le scan force VOIT des reseaux : le materiel est bon. Si l'assistant reste"
+  echo "vide, c'est NetworkManager (radio) : /var/log/astra/network.log, et le bouton"
+  echo "Wi-Fi de l'assistant a reessayer apres ce diagnostic."
+fi

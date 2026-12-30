@@ -124,6 +124,12 @@ modules correspondants ne sont pas sur la clé.
    NetworkManager (`/var/log/astra/network.log`). Clés 0.1.0 déjà installées :
    `sudo bash scripts/fix-wifi.sh` depuis ChromeOS (télécharge les 3 blobs,
    charge `mt7925e` au boot, débloque le rfkill — sans réinstaller).
+   Bug terrain 2 (même symptôme, pilote « Fonctionne » dans l'assistant —
+   astrad exige une netdev pour ce statut, donc chip+firmware OK) : scan
+   toujours vide. Correctif porté au service `cm1406-wifi` : tentatives
+   espacées (l'EC re-bloque après coup), `iw reg set FR`, `nmcli radio wifi
+   on`. Diagnostic tranchant : `wifi-diag` (scan forcé) — vide radio
+   débloquée ⇒ antenne physique déconnectée, pas un réglage.
 8. Son : sortie haut-parleurs, volume F13/F14 ; casque (jack) si dispo.
 9. Luminosité F6/F7, rétroéclairage F8 ; luminosité via centre de contrôle.
 10. Repli : `set-cmdline.sh <cle> --basic` puis redémarrage ; retour `--normal`.

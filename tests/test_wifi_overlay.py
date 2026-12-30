@@ -35,6 +35,25 @@ class TestWifiOverlay(unittest.TestCase):
         self.assertTrue(svc.exists())
         self.assertIn("wifi-unblock", svc.read_text())
 
+    def test_unblock_plus_robuste(self):
+        # Bug terrain 2 : pilote OK (« Fonctionne ») mais scan vide.
+        # Le service doit reessayer, poser le domaine FR et rallumer la
+        # radio NetworkManager.
+        ub = (ROOT / "hardware/overlay/usr/local/libexec/cm1406/"
+              "wifi-unblock").read_text()
+        self.assertIn("iw reg set FR", ub)
+        self.assertIn("nmcli radio wifi on", ub)
+        self.assertIn("sleep 3", ub)  # boucle de tentatives espacees
+
+    def test_wifi_diag_present_et_installe(self):
+        diag = ROOT / "hardware/overlay/usr/local/libexec/cm1406/wifi-diag"
+        self.assertTrue(diag.exists())
+        text = diag.read_text()
+        for needle in ("scan", "ANTENNE", "rfkill"):
+            self.assertIn(needle, text)
+        fix = (ROOT / "scripts/fix-wifi.sh").read_text()
+        self.assertIn("wifi-diag", fix)
+
 
 if __name__ == "__main__":
     unittest.main()
