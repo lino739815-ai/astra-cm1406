@@ -1,0 +1,74 @@
+name: build-rootfs
+
+# Construit astra-cm1406-rootfs-<version>.tar.gz depuis l'ISO aarch64
+# officielle d'astraOS (release tnuproject/astraos, SHA256SUMS verifie),
+# via tools/make-rootfs.py. Declenchement manuel -> artefact ; tag
+# rootfs-vX.Y.Z -> release du depot avec l'archive et son .sha256.
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "rootfs-v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Outils
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq squashfs-tools libarchive-tools
+
+      - name: Version du port
+        id: ver
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            echo "version=${GITHUB_REF_NAME#rootfs-v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=$(cat VERSION)" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Telecharger l'ISO aarch64 officielle et verifier son SHA256
+        id: dl
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p upstream dist
+          gh release download --repo tnuproject/astraos \
+            --pattern '*-aarch64.iso' --pattern 'SHA256SUMS' \
+            --dir upstream
+          ISO=$(ls upstream/*-aarch64.iso)
+          BASE=$(basename "$ISO")
+          grep " $BASE\$" upstream/SHA256SUMS > /tmp/sums.txt
+          (cd upstream && sha256sum -c /tmp/sums.txt)
+          echo "iso=$ISO" >> "$GITHUB_OUTPUT"
+          echo "expected=$(awk '{print $1}' /tmp/sums.txt)" >> "$GITHUB_OUTPUT"
+
+      - name: Construire le rootfs CM1406
+        run: |
+          sudo python3 tools/make-rootfs.py \
+            --iso "${{ env.ISO_PATH }}" \
+            --expected-sha256 "${{ env.EXPECTED_SHA }}" \
+            --out "dist/astra-cm1406-rootfs-${{ steps.ver.outputs.version }}.tar.gz" \
+            --version "${{ steps.ver.outputs.version }}"
+        env:
+          ISO_PATH: ${{ steps.dl.outputs.iso }}
+          EXPECTED_SHA: ${{ steps.dl.outputs.expected }}
+
+      - name: Artefact
+        uses: actions/upload-artifact@v4
+        with:
+          name: astra-cm1406-rootfs-${{ steps.ver.outputs.version }}
+          path: dist/
+
+      - name: Release (tags rootfs-v*)
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true

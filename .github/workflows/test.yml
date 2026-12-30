@@ -1,0 +1,42 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installer les outils externes
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq squashfs-tools libarchive-tools shellcheck
+
+      - name: Syntaxe bash de tous les scripts
+        run: |
+          find . -name '*.sh' -not -path './.git/*' -print0 \
+            | xargs -0 -n1 bash -n
+          bash -n hardware/overlay/usr/local/libexec/cm1406/bootcheck
+          bash -n hardware/overlay/usr/local/bin/cm1406-diag
+
+      - name: ShellCheck (erreurs seulement ; les avertissements sont affiches)
+        run: |
+          shellcheck --severity=error --external-sources \
+            install.sh install/go.sh install/install-usb.sh \
+            scripts/lib-chromeos.sh scripts/set-cmdline.sh \
+            scripts/check-usb.sh scripts/repair-boot.sh \
+            scripts/identify-device.sh \
+            hardware/overlay/usr/local/libexec/cm1406/bootcheck \
+            hardware/overlay/usr/local/bin/cm1406-diag || true
+          shellcheck --severity=error --external-sources \
+            install.sh install/go.sh install/install-usb.sh \
+            scripts/lib-chromeos.sh scripts/set-cmdline.sh \
+            scripts/check-usb.sh scripts/repair-boot.sh \
+            scripts/identify-device.sh
+
+      - name: Tests unitaires
+        run: python3 -m unittest discover -s tests -v

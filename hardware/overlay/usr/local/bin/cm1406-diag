@@ -1,0 +1,33 @@
+#!/bin/bash
+# Rapport de diagnostic CM1406 dans ~/cm1406-diag-<date>.txt.
+# A lancer depuis un terminal Astra (mode Developpeur) si disponible ;
+# sinon, /var/log/astra/cm1406.log + scripts/check-usb.sh depuis ChromeOS
+# donnent l'essentiel. Relisez le rapport avant de le partager :
+# adresses MAC et noms de reseaux Wi-Fi n'y sont pas masques.
+set -u
+OUT="$HOME/cm1406-diag-$(date '+%Y%m%d-%H%M%S').txt"
+
+{
+  echo "CM1406 / astra-cm1406 diagnostic — $(date '+%F %T')"
+  echo "port: $(cat /etc/astra-cm1406/port-version 2>/dev/null || echo '?')"
+  echo "kernel: $(uname -r)"
+  echo "cmdline: $(tr '\0' ' ' < /proc/cmdline 2>/dev/null)"
+  echo
+  echo "=== /var/log/astra/cm1406.log (dernier demarrage)"
+  tail -n 120 /var/log/astra/cm1406.log 2>/dev/null || echo "(absent)"
+  echo
+  echo "=== services Astra"
+  systemctl status 2>/dev/null | head -n 60 || true
+  echo
+  echo "=== reseau"
+  ls /sys/class/net/ 2>/dev/null || true
+  echo
+  echo "=== audio"
+  cat /proc/asound/cards 2>/dev/null || true
+  echo
+  echo "=== derniers messages du noyau (GPU/Wi-Fi/firmware)"
+  dmesg 2>/dev/null | grep -iE 'panfrost|panthor|mali|mt7925|rt5650|firmware|edp|backlight' | tail -n 80 || true
+} > "$OUT" 2>&1
+
+echo "Rapport : $OUT"
+echo "Relisez-le avant de le partager (pas de masquage automatique)."

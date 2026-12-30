@@ -1,0 +1,51 @@
+#!/bin/bash
+# CM1406 autodiagnostic au demarrage (service astra "cm1406").
+# Ecrit /var/log/astra/cm1406.log, lisible ensuite depuis ChromeOS avec
+# scripts/check-usb.sh (l'ecran Astra n'a pas de console texte par defaut).
+# Ne doit jamais echouer : le demarrage continue quoi qu'il arrive.
+set -u
+LOG=/var/log/astra/cm1406.log
+mkdir -p "$(dirname "$LOG")" 2>/dev/null || true
+exec > >(tee -a "$LOG") 2>&1
+
+echo "=== cm1406 bootcheck $(date '+%F %T') ==="
+echo "port: $(cat /etc/astra-cm1406/port-version 2>/dev/null || echo '?')"
+echo "kernel: $(uname -r)"
+echo "cmdline: $(tr '\0' ' ' < /proc/cmdline 2>/dev/null)"
+echo
+
+echo "--- modules presents pour ce noyau"
+ls /usr/lib/modules/ 2>/dev/null || echo "(aucun dossier /usr/lib/modules)"
+ls -d /usr/lib/modules/"$(uname -r)" 2>/dev/null || echo "[PROBLEM] modules du noyau courant absents : Wi-Fi/son/GPU en modules ne chargeront pas"
+
+echo
+echo "--- GPU (Mali-G57)"
+ls -l /dev/dri/ 2>/dev/null || echo "/dev/dri absent"
+for c in /sys/class/drm/card*/device/driver; do
+  [[ -e "$c" ]] && echo "$c -> $(basename "$(readlink -f "$c" 2>/dev/null)")"
+done
+dmesg 2>/dev/null | grep -iE 'panfrost|panthor|mali|mt8189.*gpu|gpu.*firmware' | tail -n 15 || true
+
+echo
+echo "--- Wi-Fi / reseau (MT7925 attendu)"
+ls /sys/class/net/ 2>/dev/null || true
+dmesg 2>/dev/null | grep -iE 'mt7925|mt79|firmware.*(fail|error)|PCIe.*14c3' | tail -n 15 || true
+ls /usr/lib/firmware/updates/mediatek/ 2>/dev/null | head -n 20 || true
+
+echo
+echo "--- audio (mt8189_rt5650 attendu)"
+cat /proc/asound/cards 2>/dev/null || echo "/proc/asound/cards absent"
+command -v wpctl >/dev/null 2>&1 && wpctl status 2>/dev/null | head -n 30 || true
+
+echo
+echo "--- entree (touchpad 04F3:31C6, clavier cros_ec)"
+grep -iE '04F3|touchpad|cros_ec|keyboard' /proc/bus/input/devices 2>/dev/null | head -n 20 || true
+ls /sys/class/backlight/ 2>/dev/null || true
+ls /sys/class/leds/ 2>/dev/null || true
+
+echo
+echo "--- firmware en erreur (toutes causes)"
+dmesg 2>/dev/null | grep -iE 'firmware/.{0,60}(fail|error|not found|Direct firmware load)' | tail -n 20 || true
+
+echo "=== fin bootcheck ==="
+exit 0

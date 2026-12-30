@@ -1,0 +1,141 @@
+# Notes techniques du port astra-cm1406
+
+Pourquoi l'ISO astraOS ARM64 ne peut pas démarrer sur le CM1406, comment ce
+port la fait démarrer, et ce qui reste à valider sur l'appareil.
+
+## La chaîne de démarrage des deux côtés
+
+**astraOS officielle (UEFI)** : firmware → Limine (`BOOTAA64.EFI` sur l'ESP)
+→ noyau Debian + initrd (`initramfs-tools` + crochet `astra-init live`)
+→ squashfs live monté en overlay, ou racine installée + partition EFI que
+`astra-init kernel` (`crates/init/src/boot.rs`) maintient à jour.
+
+**CM1406 (ChromeOS vboot)** : ROM → depthcharge → partition **noyau signée**
+(GPT type `kernel`, ici la p1 de la clé) → noyau ChromeOS 6.6.x (FIT avec
+DTB `mt8189-skywalker-tarkin` + overlays clavier/touchpad/rétroéclairage)
+→ racine désignée par la ligne de commande, PID 1 = `/sbin/init`.
+
+Il n'y a ni UEFI, ni GRUB/Limine possible : depthcharge ne charge que des
+noyaux vérifiés/signés avec les clés développeur (`kernel_data_key`).
+
+## Ce que fait ce port
+
+1. **Builder** (`tools/make-rootfs.py`, PC/CI) : extrait `astra/root.sqfs`
+   de l'ISO aarch64 officielle, retire le noyau Debian (`/boot/vmlinuz*`,
+   `/usr/lib/modules/*` — remplacés au moment de l'installation), applique
+   `hardware/overlay/`, vide `machine-id`, et paquette le tout en tar.gz.
+   Aucun compte humain n'est créé : `astrad` (`crates/astrad/src/session.rs`)
+   démarre alors le bureau en mode « setup » (`ASTRA_SETUP=1`) et l'assistant
+   crée le premier compte avec les droits `wheel`/sudo, exactement comme sur
+   une installation officielle neuve.
+
+2. **Installeur** (`install/install-usb.sh`, ChromeOS VT2) : suit la recette
+   éprouvée du port Arch du même appareil :
+   - GPT p1 (64 Mio, type kernel, `KERN-A`, priorité 15) + p2 (reste, `ASTRA`) ;
+   - noyau de la partition active ChromeOS recopié, re-signé par
+     `futility vbutil_kernel --repack --config <cmdline> --flags 0`
+     (le flag `0x1` gelait cette carte ; `0` est la valeur du noyau stock) ;
+   - ligne de commande :
+     `console= loglevel=7 init=/sbin/init root=PARTUUID=%U/PARTNROFF=1 rootwait rw noinitrd net.ifnames=0 lsm=capability,landlock,yama,bpf cpuidle.governor=teo irqchip.gicv3_pseudo_nmi=1`
+     Le point critique est **`lsm=` sans `loadpin`** : le noyau ChromeOS
+     épingle le chargement de modules sur sa racine vérifiée ; depuis une
+     clé USB, `loadpin` refuserait les modules du Wi-Fi/GPU ;
+   - **modules et firmwares recopiés depuis ChromeOS en cours**
+     (`/lib/modules/<kver>` → `/usr/lib/modules/`, `/lib/firmware` →
+     `/usr/lib/firmware/updates/`) : le noyau Debian de l'ISO ignore le
+     MT8189 et le MT7925 en l'état, les firmwares MediaTek inclus dans
+     ChromeOS non ;
+   - `fstab` avec le PARTUUID réel de p2 (lu par `astra-init` pour remonter
+     la racine en lecture-écriture) ;
+   - relecture + `futility verify` du noyau écrit, `crossystem
+     dev_boot_external/dev_boot_usb=1`, `dev_boot_signed_only=0`.
+
+3. **Sans initrd** : c'est viable parce qu'`astra-init` en PID 1 monte
+   lui-même proc/sys/devtmpfs/devpts/shm/run/tmp/cgroup2 (`one.rs::places()`),
+   démarre `systemd-udevd`, honore `/etc/modules-load.d/*.conf` par
+   `modprobe -b`, `sysctl --system`, tmpfiles, puis les services de
+   `/System/Library/Astra/services/` dont `astrad`, qui lance le bureau.
+   Le noyau ChromeOS a tout ce qu'il faut en dur (ext4, USB, eMMC, PCIe)
+   pour atteindre la racine sur clé USB — c'est le fonctionnement déjà
+   éprouvé du port Arch sur cette machine.
+
+## GPU Mali-G57 : le point à valider
+
+Le bureau Astra (`sysboard`) est son propre compositeur DRM/KMS : il ouvre
+`/dev/dri/card*`, prend la carte (KMS master) et dessine via **EGL/GLES**
+chargé dynamiquement (`sysboard/src/egl.rs`). Il lui faut un pilote Mesa
+pour le Mali-G57 :
+
+- module noyau : **Panfrost** (OpenGL ES) ou **Panthor** (Vulkan) selon les
+  options du noyau 6.6 ChromeOS du CM1406 — à lire dans le journal
+  `cm1406.log` et dans `/lib/modules/<kver>/kernel/drivers/gpu/drm/` ;
+- userspace : Mesa de Debian 13 (`libgl1-mesa-dri` fournit panfrost/panthor)
+  doit accepter l'ABI du noyau ChromeOS (version des ioctls, firmware
+  `mali_csffw` présent dans `/lib/firmware` recopié) ;
+- replis intégrés : si EGL échoue, le CPU dessine (software) ; si le bureau
+  meurt plusieurs fois, `astrad` bascule en Recovery Tool ; la commande
+  **`astra.graphics=basic`** force ce mode dès le départ (`cards_off()` dans
+  `one.rs`, `ASTRA_SAFE=1` côté `astrad`) — c'est `--basic` de
+  `set-cmdline.sh` ;
+- nota : la liste de modules blacklistés par `cards_off()` (i915, amdgpu,
+  nouveau…) ne contient **ni panfrost ni panthor**, le Mali n'est donc pas
+  coupé par ce mécanisme.
+
+## Audio
+
+La carte est `mt8189_rt5650` (codec RT5650 sur SoC MT8189). Debian apporte
+PipeWire/WirePlumber/ALSA ; l'overlay ajoute le profil UCM `mt8189_rt5650`
+et les règles WirePlumber (48 kHz S16LE forcé) repris du port Arch, où ils
+ont été établis sur l'appareil. Reste à confirmer sous Astra (sélection de
+profil par WirePlumber, jack casque/micro).
+
+## Mises à jour — le piège
+
+`astra-update` et le crochet postinstaleurs du noyau Debian appellent
+`astra-init kernel` → `boot.rs::lay()` : copie de `vmlinuz`/`initrd.img`
+Debian sur une partition `/boot/efi` FAT et génération d'un `limine.conf`.
+Sur le CM1406, cette partition n'existe pas (la p1 est un noyau signé
+vboot) et un noyau Debian ne connaît pas le MT8189. **Ne pas lancer la
+mise à jour système d'Astra sur cette clé.** La voie de mise à jour du port :
+reconstruire le rootfs (builder CI) et réinstaller la clé. Les paquets
+Debian applicatifs (apt/Flatpak) restent utilisables.
+
+Après une mise à jour ChromeOS (nouveau noyau), la clé démarre toujours sur
+son propre noyau+modules copiés ; suivre le nouveau noyau ChromeOS demande
+de refaire la clé. `set-cmdline.sh` refuse d'écrire un noyau dont les
+modules correspondants ne sont pas sur la clé.
+
+## Check-list de test sur l'appareil
+
+À dérouler dans l'ordre, en notant les résultats (registre à créer dans
+`docs/` ou en issue, sans UUIDs de partition, HWID, MAC ni SSID) :
+
+1. `bash scripts/identify-device.sh` depuis VT2 : carte, noyau, outils.
+2. `sudo bash install.sh --dry-run` : programme affiché conforme.
+3. Installation complète sur clé (16 Go), démarrage Ctrl+U.
+4. Premier écran : photo de démarrage Astra (framebuffer simpledrm) ou
+   écran noir ? Si noir > 3 min : éteindre, `check-usb.sh` depuis ChromeOS.
+5. Assistant Astra : affichage, clavier (AZERTY/QWERTY), touchpad.
+6. Bureau ouvert : `cm1406.log` — relever le pilote GPU (`card*/device/driver`),
+   présence de `/dev/dri/renderD128`, erreurs firmware MT7925.
+7. Wi-Fi : associer un réseau dans l'assistant ; vérifier dans les journaux
+   NetworkManager (`/var/log/astra/network.log`).
+8. Son : sortie haut-parleurs, volume F13/F14 ; casque (jack) si dispo.
+9. Luminosité F6/F7, rétroéclairage F8 ; luminosité via centre de contrôle.
+10. Repli : `set-cmdline.sh <cle> --basic` puis redémarrage ; retour `--normal`.
+11. Redémarrage à froid x3 (le mécanisme `graphics()` d'`astra-init` marque
+    le GPU « mauvais » si personne n'a touché l'écran après un démarrage —
+    vérifier qu'il ne blackliste pas le Mali par erreur).
+
+## Risques connus
+
+- **Mesa ↔ noyau 6.6 ChromeOS** pour le Mali (voir GPU ci-dessus) : risque n°1.
+- `zram` tenté par `astra-init` (`modprobe zram`) : présent en module dans le
+  noyau ChromeOS, échec non bloquant sinon.
+- Splash sur `/dev/fb0` : dépend du framebuffer simpledrm fourni par le
+  noyau sous depthcharge ; absence = démarrage sans image, non bloquant.
+- elogind et la session du bureau : `astrad` crée la session via elogind
+  (dossier `/run/user/<uid>`) ; le compositeur ouvre DRM/evdev directement.
+  À confirmer (pas de `seatd` dans le rootfs Astra, c'est elogind qui fait foi).
+- Tailles : rootfs ~1,5 Go compressé, ~4–5 Go installé ; clé de 8 Go juste,
+  16 Go confortable. `astra-update` refusé par conception (ci-dessus).

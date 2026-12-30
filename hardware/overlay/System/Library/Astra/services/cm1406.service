@@ -1,0 +1,5 @@
+[Service]
+Description=CM1406 hardware check (GPU, Wi-Fi, audio, firmware, input)
+Type=oneshot
+Late=25
+Exec=/usr/local/libexec/cm1406/bootcheck

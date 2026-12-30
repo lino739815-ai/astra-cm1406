@@ -1,0 +1,129 @@
+#!/bin/bash
+# Diagnostic d'une cle astra-cm1406 depuis ChromeOS (apres un demarrage
+# rate ou bloque). Monte p2 en lecture seule, verifie le rootfs installe,
+# les modules du noyau courant, le couple noyau signe / fstab, et montre
+# les journaux Astra du dernier demarrage.
+#   sudo bash scripts/check-usb.sh [/dev/sdX]
+# Code retour 1 si au moins un [PROBLEM] est trouve.
+set -uo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+. "$ROOT_DIR/scripts/lib-chromeos.sh"
+
+PROBLEMS=0
+ok() { echo "[OK] $*"; }
+problem() { echo "[PROBLEM] $*"; PROBLEMS=$((PROBLEMS + 1)); }
+info() { echo "[i] $*"; }
+
+DEV="${1:-}"
+if [[ -z "$DEV" ]]; then
+  candidates=()
+  while IFS= read -r d; do
+    ac_is_astra_stick "$d" && candidates+=("$d")
+  done < <(ac_usb_disks)
+  if [[ ${#candidates[@]} -eq 0 ]]; then
+    echo "[-] Aucune cle astra-cm1406 trouvee parmi les disques USB." >&2
+    ac_usb_disks | sed 's/^/    USB vu : /' >&2
+    exit 1
+  fi
+  DEV="${candidates[0]}"
+  [[ ${#candidates[@]} -gt 1 ]] && info "Plusieurs cles astra-cm1406 : analyse de la premiere ($DEV). Precisez le peripherique pour une autre."
+fi
+
+ac_is_astra_stick "$DEV" || problem "$DEV n'a pas la forme d'une cle astra-cm1406 (p1 noyau ChromeOS + p2 ASTRA)"
+P1="$(ac_part "$DEV" 1)"; P2="$(ac_part "$DEV" 2)"
+info "Cle : $DEV"
+cgpt show "$DEV" 2>/dev/null || true
+
+# Flags de demarrage USB
+for f in $(ac_usb_boot_flags); do
+  v="$(crossystem "$f" 2>/dev/null || echo '?')"
+  if [[ "$v" == 1 ]]; then ok "$f=1"; else problem "$f=$v (demarrage USB refuse par le firmware) — sudo bash scripts/repair-boot.sh"; fi
+done
+v="$(crossystem dev_boot_signed_only 2>/dev/null || echo '?')"
+[[ "$v" == 0 ]] && ok "dev_boot_signed_only=0" || problem "dev_boot_signed_only=$v (le noyau signe Developpeur sera refuse)"
+
+T="$(mktemp -d /var/tmp/astra-cm1406-check.XXXXXX)"
+cleanup_tmp() {
+  mountpoint -q "$T/root" 2>/dev/null && umount "$T/root" 2>/dev/null || true
+  rm -rf "$T"
+}
+trap cleanup_tmp EXIT
+
+# Noyau signe sur p1
+if futility vbutil_kernel --verify < <(dd if="$P1" bs=1M status=none 2>/dev/null) >/dev/null 2>&1 \
+   || { dd if="$P1" of="$T/kern.bin" bs=1M status=none 2>/dev/null && futility vbutil_kernel --verify "$T/kern.bin" >/dev/null 2>&1; }; then
+  ok "noyau signe sur p1 verifie par futility"
+else
+  problem "noyau sur p1 invalide ou illisible — sudo bash scripts/set-cmdline.sh $DEV --normal"
+fi
+
+# Racine montee en lecture seule
+mkdir -p "$T/root"
+if ! mount -o ro,noload "$P2" "$T/root" 2>/dev/null; then
+  problem "impossible de monter $P2 en lecture seule"
+  echo "== $PROBLEMS probleme(s) trouve(s)"
+  exit 1
+fi
+R="$T/root"
+
+if [[ -f "$R/var/lib/astra-cm1406/installed.txt" ]]; then
+  ok "marqueur d'installation present :"
+  sed 's/^/      /' "$R/var/lib/astra-cm1406/installed.txt"
+else
+  problem "pas de marqueur d'installation (var/lib/astra-cm1406/installed.txt) : rootfs incomplet ?"
+fi
+
+for f in System/Core/astra-init System/Core/sysboard System/Core/astrad System/Library/Astra/services/astrad.service System/Library/Astra/services/cm1406.service; do
+  if [[ -e "$R/$f" ]]; then ok "$f present"; else problem "$f ABSENT du rootfs"; fi
+done
+[[ -e "$R/sbin/init" ]] && ok "/sbin/init present" || problem "/sbin/init ABSENT"
+
+# Modules du noyau ChromeOS courant
+kv="$(uname -r)"
+if [[ -d "$R/usr/lib/modules/$kv" ]]; then
+  ok "modules pour le noyau courant $kv recopies"
+else
+  have="$(ls "$R/usr/lib/modules" 2>/dev/null | tr '\n' ' ')"
+  problem "modules du noyau courant $kv absents (presents : ${have:-aucun}) — apres une mise a jour ChromeOS, refaites la cle : sudo bash install.sh"
+fi
+if [[ -d "$R/usr/lib/firmware/updates/mediatek" ]]; then
+  ok "firmwares ChromeOS recopies (firmware/updates/mediatek)"
+else
+  problem "firmwares ChromeOS (firmware/updates) introuvables ou incomplets dans le rootfs"
+fi
+
+# fstab coherente avec la cle
+want_uuid="$(cgpt show -i 2 -u "$DEV" 2>/dev/null | tr '[:upper:]' '[:lower:]')"
+fstab_uuid="$(awk '$2 == "/" { print $1 }' "$R/etc/fstab" 2>/dev/null | sed 's/^PARTUUID=//' | tr '[:upper:]' '[:lower:]')"
+if [[ -n "$want_uuid" && "$fstab_uuid" == "$want_uuid" ]]; then
+  ok "fstab : PARTUUID de la racine = celui de p2"
+else
+  problem "fstab incoherent (fstab: ${fstab_uuid:-?} / cle p2: ${want_uuid:-?}) — le noyau monterait une autre racine"
+fi
+
+# Groupes utilises par les services de l'overlay CM1406
+for g in video render audio input wheel; do
+  if grep -q "^$g:" "$R/etc/group" 2>/dev/null; then ok "groupe $g present"; else problem "groupe $g absent de /etc/group du rootfs"; fi
+done
+
+echo
+echo "----- /var/log/astra/cm1406.log (autodiagnostic du dernier demarrage)"
+if [[ -f "$R/var/log/astra/cm1406.log" ]]; then
+  tail -n 80 "$R/var/log/astra/cm1406.log"
+else
+  echo "(absent : astra-init n'a peut-etre pas demarre, ou le 1er demarrage n'a pas eu lieu)"
+fi
+echo
+echo "----- journaux Astra recent (init, astrad, sysboard)"
+for f in "$R"/var/log/astra/*.log; do
+  [[ -f "$f" ]] || continue
+  echo "--- $f"
+  tail -n 15 "$f"
+done
+echo
+echo "----- fin de /var/log/messages"
+tail -n 30 "$R/var/log/messages" 2>/dev/null || echo "(absent)"
+
+echo "== $PROBLEMS probleme(s) trouve(s)"
+[[ $PROBLEMS -eq 0 ]]
