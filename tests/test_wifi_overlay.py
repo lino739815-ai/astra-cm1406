@@ -94,7 +94,7 @@ class TestWifiOverlay(unittest.TestCase):
             text = (ROOT / rel).read_text()
             self.assertIn("astra-cm1406-tools-", text, msg=rel)
             self.assertIn("TOOLS_URL", text, msg=rel)
-            self.assertIn("libnl-genl-3-200", text, msg=rel)
+            self.assertIn("libnl-genl-3.so.200", text, msg=rel)
             self.assertIn("provision_iw", text, msg=rel)
             self.assertNotIn("deb_extract_want", text, msg=rel)
         self.assertTrue((ROOT / ".github/workflows/build-tools.yml").exists())

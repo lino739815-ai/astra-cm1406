@@ -109,7 +109,7 @@ provision_iw() { # racine du rootfs assemblee
   fi
   iwbin="$tmp/x/usr/sbin/iw"
   libdir="$tmp/x/usr/lib/aarch64-linux-gnu"
-  if [[ ! -x "$iwbin" || ! -e "$libdir/libnl-genl-3-200.so.200" ]]; then
+  if [[ ! -x "$iwbin" || ! -e "$libdir/libnl-genl-3.so.200" ]]; then
     echo "   [!] contenu de l'archive outils inattendu : iw non installe." >&2
     rm -rf "$tmp"; return 0
   fi
@@ -122,7 +122,8 @@ provision_iw() { # racine du rootfs assemblee
     rm -rf "$tmp"; return 0
   fi
   mkdir -p "$mnt/usr/lib/aarch64-linux-gnu"
-  cp -a "$libdir"/libnl-genl-3-200.so.200* "$mnt/usr/lib/aarch64-linux-gnu/" 2>/dev/null || true
+  cp -a "$libdir"/libnl-genl-3.so.200* "$mnt/usr/lib/aarch64-linux-gnu/" 2>/dev/null || true
+  cp -a "$libdir"/libnl-3.so.200* "$mnt/usr/lib/aarch64-linux-gnu/" 2>/dev/null || true
   echo "   [ok] iw installe dans le rootfs (iw reg set FR a chaud + diagnostic complet)"
   rm -rf "$tmp"
   return 0
