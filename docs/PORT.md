@@ -130,6 +130,13 @@ modules correspondants ne sont pas sur la clé.
    espacées (l'EC re-bloque après coup), `iw reg set FR`, `nmcli radio wifi
    on`. Diagnostic tranchant : `wifi-diag` (scan forcé) — vide radio
    débloquée ⇒ antenne physique déconnectée, pas un réglage.
+   Bug terrain 3 (rapport matériel de l'assistant : « network: Wi-Fi
+   down », pilote `mt7925e` lié, commande `wifi-diag` absente car le
+   correctif PR#6 n'était pas sur la clé) : ajout d'un hook dispatcher
+   NetworkManager (`01-cm1406-rfkill`) qui débloque le rfkill wlan à
+   chaque action NM — couvre les re-blocages EC tardifs qu'un service
+   one-shot au boot peut manquer. Fenêtre de retentatives du service
+   portée à 10 essais.
 8. Son : sortie haut-parleurs, volume F13/F14 ; casque (jack) si dispo.
 9. Luminosité F6/F7, rétroéclairage F8 ; luminosité via centre de contrôle.
 10. Repli : `set-cmdline.sh <cle> --basic` puis redémarrage ; retour `--normal`.

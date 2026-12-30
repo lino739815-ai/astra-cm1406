@@ -85,6 +85,7 @@ while (( try < 6 )); do
 done
 
 echo "--- etat final"
+ip -br link 2>/dev/null || true
 rfkill_states || true
 command -v rfkill >/dev/null 2>&1 && rfkill list 2>/dev/null || true
 command -v nmcli >/dev/null 2>&1 && nmcli radio all 2>/dev/null || true

@@ -45,6 +45,18 @@ class TestWifiOverlay(unittest.TestCase):
         self.assertIn("nmcli radio wifi on", ub)
         self.assertIn("sleep 3", ub)  # boucle de tentatives espacees
 
+    def test_dispatcher_rfkill_present(self):
+        # Bug terrain 3 : « Wi-Fi down » malgre le service de demarrage
+        # (re-blocage EC tardif) -> hook dispatcher NM en filet de securite.
+        hook = (ROOT / "hardware/overlay/etc/NetworkManager/dispatcher.d/"
+                "01-cm1406-rfkill")
+        self.assertTrue(hook.exists())
+        self.assertIn("pre-up", hook.read_text())
+        fix = (ROOT / "scripts/fix-wifi.sh").read_text()
+        self.assertIn("01-cm1406-rfkill", fix)
+        chk = (ROOT / "scripts/check-usb.sh").read_text()
+        self.assertIn("01-cm1406-rfkill", chk)
+
     def test_wifi_diag_present_et_installe(self):
         diag = ROOT / "hardware/overlay/usr/local/libexec/cm1406/wifi-diag"
         self.assertTrue(diag.exists())

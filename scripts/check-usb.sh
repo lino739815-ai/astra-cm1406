@@ -112,6 +112,11 @@ if grep -q '^mt7925e' "$R/etc/modules-load.d/astra-cm1406.conf" 2>/dev/null; the
 else
   problem "modules-load ne charge pas mt7925e — sudo bash scripts/fix-wifi.sh"
 fi
+if [[ -x "$R/etc/NetworkManager/dispatcher.d/01-cm1406-rfkill" ]]; then
+  ok "hook dispatcher rfkill présent (re-blocages EC tardifs)"
+else
+  problem "hook dispatcher rfkill absent — sudo bash scripts/fix-wifi.sh"
+fi
 
 # fstab coherente avec la cle
 want_uuid="$(cgpt show -i 2 -u "$DEV" 2>/dev/null | tr '[:upper:]' '[:lower:]')"
