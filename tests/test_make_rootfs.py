@@ -117,7 +117,9 @@ class TestMakeRootfs(unittest.TestCase):
         r = subprocess.run([mksq, "-no-progress", "-quiet", self.fixture, sqfs],
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
-        r = run_builder("--squashfs", sqfs, "--out", self.out, "--version", "9.9", "--no-sudo")
+        # Sans --no-sudo : comme en usage reel sur un PC, le builder passe
+        # par sudo pour unsquashfs quand il n'est pas root (CI incluse).
+        r = run_builder("--squashfs", sqfs, "--out", self.out, "--version", "9.9")
         self.assertEqual(r.returncode, 0, (r.stderr + r.stdout)[-2000:])
 
 
