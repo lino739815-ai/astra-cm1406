@@ -449,8 +449,24 @@ else
 fi
 [[ -d "$MNT/usr/lib/modules/$KVER" ]] \
   || die "Modules du noyau $KVER absents du rootfs installe : le Wi-Fi MT7925 et le GPU Mali ne demarreraient pas."
-if ! find "$MNT/usr/lib/firmware" -path '*mt7925*' -print -quit 2>/dev/null | grep -q .; then
-  echo "[!] Aucun firmware mt7925 trouve sous /usr/lib/firmware du rootfs (le Wi-Fi peut etre muet au 1er demarrage)." >&2
+# Toujours (fresh comme reprise) : complete les firmwares MT7925 manquants.
+ensure_mt7925_firmware "$MNT"
+
+# Overlay materiel du depot (version courante du clone) : les correctifs
+# publies apres le tarball rootfs (Wi-Fi : country FR, dispatcher rfkill,
+# modules mt7925e...) doivent atteindre les installations neuves sans
+# attendre un rebuild du rootfs. Idempotent ; rejoue aussi en reprise.
+if (( DRY_RUN )); then
+  echo "== [dry-run] overlay materiel CM1406 serait applique sur le rootfs."
+elif [[ -d "$REPO_ROOT/hardware/overlay" ]]; then
+  echo "== Application de l'overlay materiel CM1406 (version du depot)..."
+  cp -a "$REPO_ROOT/hardware/overlay/." "$MNT/"
+  if [[ -f "$MNT/etc/astra-cm1406/port-version" ]]; then
+    sed -i "s/__ASTRA_CM1406_VERSION__/$PORT_VERSION/g" "$MNT/etc/astra-cm1406/port-version"
+  fi
+  sync
+else
+  echo "[!] hardware/overlay absent du clone : overlay du tarball rootfs conserve tel quel." >&2
 fi
 
 ROOT_PARTUUID="$(blkid -s PARTUUID -o value "$part2" 2>/dev/null || true)"
