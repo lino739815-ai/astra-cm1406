@@ -38,14 +38,20 @@ command -v nmcli >/dev/null 2>&1 && { nmcli radio all 2>/dev/null; nmcli device 
 # Scan force au boot (compte seulement, aucun SSID dans le journal) : un
 # scan vide radio debloquee = suspect antenne ; diagnostic complet via
 # /usr/local/libexec/cm1406/wifi-diag.
-if command -v iw >/dev/null 2>&1; then
-  for w in /sys/class/net/wlan* /sys/class/net/wl*; do
-    [[ -e "$w" ]] || continue
-    s="$(timeout 25 iw dev "$(basename "$w")" scan 2>/dev/null || true)"
-    echo "scan bootcheck $(basename "$w") : $(printf '%s\n' "$s" | grep -c '^BSS ') reseaux, plus fort : $(printf '%s\n' "$s" | grep 'signal:' | sort -k2 -n -r | head -n1 | sed 's/^ *//')"
-    break
-  done
-fi
+for w in /sys/class/net/wlan* /sys/class/net/wl*; do
+  [[ -e "$w" ]] || continue
+  wn="$(basename "$w")"
+  if command -v iw >/dev/null 2>&1; then
+    s="$(timeout 25 iw dev "$wn" scan 2>/dev/null || true)"
+    echo "scan bootcheck $wn (iw) : $(printf '%s\n' "$s" | grep -c '^BSS ') reseaux, plus fort : $(printf '%s\n' "$s" | grep 'signal:' | sort -k2 -n -r | head -n1 | sed 's/^ *//')"
+  elif command -v wpa_cli >/dev/null 2>&1; then
+    wpa_cli -i "$wn" scan >/dev/null 2>&1 || true
+    sleep 6
+    s="$(wpa_cli -i "$wn" scan_results 2>/dev/null || true)"
+    echo "scan bootcheck $wn (wpa_cli) : $(printf '%s\n' "$s" | grep -cE '^[0-9a-fA-F]{2}:') reseaux"
+  fi
+  break
+done
 dmesg 2>/dev/null | grep -iE 'mt7925|mt79|firmware.*(fail|error)|PCIe.*14c3' | tail -n 20 || true
 echo "firmwares MT7925 presents :"
 find /usr/lib/firmware -path '*mt7925*' -type f 2>/dev/null | head -n 20 || true

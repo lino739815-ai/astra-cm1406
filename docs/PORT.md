@@ -149,6 +149,18 @@ modules correspondants ne sont pas sur la clé.
    `ensure_mt7925_firmware` (fonction définie mais jamais appelée
    depuis PR#5 — les firmwares étaient heureusement dans l'ISO via
    `firmware-mediatek`).
+   Bug terrain 5 (`sudo: iw : commande introuvable` sur l'appareil) :
+   l'utilisateur ne peut donc pas tester `iw reg set FR` à chaud.
+   Ceinture-bretelles : (a) paramètre noyau
+   `cfg80211.ieee80211_regdom=FR` ajouté aux templates cmdline
+   (installeur + set-cmdline — mécanisme type Raspberry Pi OS, sans
+   effet si le noyau l'ignore) ; (b) `provision_iw` dans fix-wifi.sh
+   ET l'installeur : télécharge les .deb Debian arm64 `iw` 5.19 +
+   `libnl-genl-3-200`, extraction ar+lzma (python3 stdlib, repli
+   ar/tar), auto-test `iw --version` sur l'appareil, installation dans
+   le rootfs — échec non bloquant, `country=FR` reste le mécanisme
+   principal ; (c) scan de repli `wpa_cli` + lignes dmesg cfg80211
+   dans `wifi-diag`/`bootcheck` (diagnostic complet même sans iw).
 8. Son : sortie haut-parleurs, volume F13/F14 ; casque (jack) si dispo.
 9. Luminosité F6/F7, rétroéclairage F8 ; luminosité via centre de contrôle.
 10. Repli : `set-cmdline.sh <cle> --basic` puis redémarrage ; retour `--normal`.
