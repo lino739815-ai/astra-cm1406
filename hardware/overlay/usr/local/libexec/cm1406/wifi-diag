@@ -117,4 +117,7 @@ else
   echo "le probleme est l'authentification (mot de passe/disposition clavier) ;"
   echo "s'il echoue aussi, c'est l'association (bande 2,4/5 GHz, profil NM,"
   echo "domaine reglementaire)."
+  echo "Tentative facon Arch (profil minimal, puis supplicant nu) :"
+  echo "  sudo /usr/local/libexec/cm1406/cm1406-wifi-connect \"KAMS\""
+  echo "  sudo /usr/local/libexec/cm1406/cm1406-wifi-connect --bare \"KAMS\""
 fi
