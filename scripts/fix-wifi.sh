@@ -205,6 +205,8 @@ if [[ -d "$OVERLAY" ]]; then
     "$MNT/etc/NetworkManager/dispatcher.d/01-cm1406-rfkill"
   install -D -m 600 "$OVERLAY/etc/wpa_supplicant/wpa_supplicant.conf" \
     "$MNT/etc/wpa_supplicant/wpa_supplicant.conf"
+  install -D -m 644 "$OVERLAY/etc/NetworkManager/conf.d/zz-cm1406.conf" \
+    "$MNT/etc/NetworkManager/conf.d/zz-cm1406.conf"
   install -D -m 755 "$OVERLAY/usr/local/libexec/cm1406/bootcheck" \
     "$MNT/usr/local/libexec/cm1406/bootcheck"
   echo "--- overlay CM1406 a jour (modules-load, rfkill, bootcheck)"

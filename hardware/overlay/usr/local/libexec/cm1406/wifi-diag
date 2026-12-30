@@ -23,10 +23,18 @@ command -v rfkill >/dev/null 2>&1 && rfkill list || {
 }
 echo "--- NetworkManager"
 command -v nmcli >/dev/null 2>&1 && { nmcli radio all; nmcli device status; } || echo "(nmcli absent)"
+echo "--- MAC randomisee au scan (conf NM)"
+grep -rh '^wifi.scan-rand-mac-address' /etc/NetworkManager/conf.d/ 2>/dev/null || echo "(defaut NM)"
+echo "--- journal NetworkManager (scan/supplicant/erreurs)"
+grep -iE 'scan|supplicant|regdom|country|error|fail' /var/log/astra/network.log 2>/dev/null | tail -n 25 || echo "(journal NM illisible/absent)"
 echo "--- domaine reglementaire"
 command -v iw >/dev/null 2>&1 && iw reg get 2>/dev/null | sed -n '1,3p' || echo "(iw absent : pays fixe par wpa_supplicant au demarrage)"
 grep '^country=' /etc/wpa_supplicant/wpa_supplicant.conf 2>/dev/null || echo "(country absent de wpa_supplicant.conf)"
 [[ -n "$WLAN" ]] && command -v iw >/dev/null 2>&1 && iw dev "$WLAN" info 2>/dev/null || true
+PHY="$(cat "/sys/class/net/${WLAN:-x}/phy80211/name" 2>/dev/null || true)"
+if [[ -n "$PHY" ]] && command -v iw >/dev/null 2>&1; then
+  echo "--- phy $PHY : nombre de canaux NO-IR (scan passif seulement si >0) : $(iw phy "$PHY" info 2>/dev/null | grep -c 'NO-IR')"
+fi
 echo "--- journal deblocage"
 tail -n 20 /var/log/astra/cm1406-wifi.log 2>/dev/null || echo "(pas de journal : le service n'a pas tourne ?)"
 echo "--- firmwares MT7925 presents"

@@ -102,6 +102,23 @@ class TestWifiOverlay(unittest.TestCase):
         self.assertIn("wpa_cli", diag)       # scan de repli sans iw
         self.assertIn("cfg80211:", diag)     # pays enregistre vu en dmesg
 
+    def test_scan_rand_mac_desactive(self):
+        # Scan vide malgre pilote/radio/pays OK : le MAC randomise du
+        # scan (astra.conf) peut etre refuse par le firmware MT7925.
+        # Notre conf doit etre lexically apres astra.conf (zz-...).
+        conf = (ROOT / "hardware/overlay/etc/NetworkManager/conf.d/"
+                "zz-cm1406.conf")
+        self.assertTrue(conf.exists())
+        self.assertIn("wifi.scan-rand-mac-address=no", conf.read_text())
+        fix = (ROOT / "scripts/fix-wifi.sh").read_text()
+        self.assertIn("zz-cm1406.conf", fix)
+        chk = (ROOT / "scripts/check-usb.sh").read_text()
+        self.assertIn("scan-rand-mac", chk)
+        diag = (ROOT / "hardware/overlay/usr/local/libexec/cm1406/"
+                "wifi-diag").read_text()
+        self.assertIn("network.log", diag)
+        self.assertIn("NO-IR", diag)
+
     def test_wifi_diag_present_et_installe(self):
         diag = ROOT / "hardware/overlay/usr/local/libexec/cm1406/wifi-diag"
         self.assertTrue(diag.exists())

@@ -161,6 +161,15 @@ modules correspondants ne sont pas sur la clé.
    le rootfs — échec non bloquant, `country=FR` reste le mécanisme
    principal ; (c) scan de repli `wpa_cli` + lignes dmesg cfg80211
    dans `wifi-diag`/`bootcheck` (diagnostic complet même sans iw).
+   Bug terrain 6 (toujours aucun réseau après le correctif pays) :
+   suspect ajouté = `wifi.scan-rand-mac-address=yes` d'`astra.conf`
+   amont — le firmware MT7925 peut refuser le MAC randomisé du scan et
+   ne rien renvoyer. Overlay `zz-cm1406.conf` (priorité lexicale après
+   `astra.conf`) le passe à `no`. L'antenne est pratiquement exclue :
+   l'installeur a téléchargé le rootfs (1,4 Go) sous ChromeOS sur cette
+   machine — sauf dock Ethernet, la carte et ses antennes fonctionnent.
+   Reste à trancher par les données : sortie `wifi-diag` (domaine vu
+   par le noyau, journal NM, compte NO-IR, scan wpa_cli/iw).
 8. Son : sortie haut-parleurs, volume F13/F14 ; casque (jack) si dispo.
 9. Luminosité F6/F7, rétroéclairage F8 ; luminosité via centre de contrôle.
 10. Repli : `set-cmdline.sh <cle> --basic` puis redémarrage ; retour `--normal`.

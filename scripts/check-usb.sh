@@ -122,6 +122,11 @@ if grep -qx 'country=FR' "$R/etc/wpa_supplicant/wpa_supplicant.conf" 2>/dev/null
 else
   problem "wpa_supplicant sans country=FR : le scan Wi-Fi risque d'etre vide — sudo bash scripts/fix-wifi.sh"
 fi
+if grep -qx 'wifi.scan-rand-mac-address=no' "$R/etc/NetworkManager/conf.d/zz-cm1406.conf" 2>/dev/null; then
+  ok "scan NM sans MAC randomisee (firmware MT7925)"
+else
+  problem "scan-rand-mac non desactive pour le MT7925 — sudo bash scripts/fix-wifi.sh"
+fi
 
 # fstab coherente avec la cle
 want_uuid="$(cgpt show -i 2 -u "$DEV" 2>/dev/null | tr '[:upper:]' '[:lower:]')"

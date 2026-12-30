@@ -80,7 +80,7 @@ Après une **mise à jour ChromeOS**, le noyau en cours change : la clé garde l
 | « Clé en cours d'utilisation » | Fermez le Files app / démontez la clé, relancez (l'installeur refuse d'écrire tant qu'elle est montée) |
 | Plus de Wi-Fi après une mise à jour ChromeOS | Les modules de la clé ne correspondent plus au noyau copié : refaites la clé (`install.sh`) |
 | « Recherche de réseaux Wi-Fi… » sans aucun réseau (clé 0.1.0) | Firmwares MT7925 manquants : `sudo bash scripts/fix-wifi.sh` depuis ChromeOS (sans réinstaller), puis redémarrez sur la clé |
-| Pilotes dit « MediaTek Wi-Fi — Fonctionne » mais aucun réseau trouvé | Pilote+firmware OK. Cause n°1 (terrain) : domaine réglementaire sans pays (`country=FR` requis dans wpa_supplicant — posé par `fix-wifi.sh`, qui fournit aussi l'outil `iw` absent de l'ISO Astra) ; ensuite rfkill/radio (même script). Depuis Astra : `sudo /usr/local/libexec/cm1406/wifi-diag` tranche ; antenne seulement si pays OK + radio débloquée + scan forcé vide (fils coaxiaux sur la carte MT7925, machine éteinte, à reclipser) |
+| Pilotes dit « MediaTek Wi-Fi — Fonctionne » mais aucun réseau trouvé | Pilote+firmware OK. Cause n°1 (terrain) : domaine réglementaire sans pays (`country=FR` requis dans wpa_supplicant — posé par `fix-wifi.sh`, qui fournit aussi l'outil `iw` absent de l'ISO Astra) ; ensuite rfkill/radio et scan sans MAC randomisée (même script). Depuis Astra : `sudo /usr/local/libexec/cm1406/wifi-diag` tranche ; antenne seulement si pays OK + radio débloquée + scan forcé vide (fils coaxiaux sur la carte MT7925, machine éteinte, à reclipser) |
 
 ## État du matériel
 
