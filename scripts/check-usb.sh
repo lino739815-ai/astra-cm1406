@@ -137,6 +137,11 @@ if [[ -f "$R/System/Library/Astra/services/wpa-supplicant.service" ]]; then
 else
   problem "service wpa-supplicant ABSENT : Wi-Fi impossible (NM unavailable) — sudo bash scripts/fix-wifi.sh"
 fi
+if grep -q 'ieee80211_regdom=FR' "$R/etc/modprobe.d/cfg80211.conf" 2>/dev/null; then
+  ok "modprobe cfg80211 : ieee80211_regdom=FR (domaine des le chargement)"
+else
+  problem "modprobe cfg80211 sans regdom FR — sudo bash scripts/fix-wifi.sh"
+fi
 
 # fstab coherente avec la cle
 want_uuid="$(cgpt show -i 2 -u "$DEV" 2>/dev/null | tr '[:upper:]' '[:lower:]')"

@@ -32,6 +32,7 @@ grep -iE "scan|supplicant|regdom|country|error|fail|unavailable|${WLAN:-wlan0}" 
 echo "--- domaine reglementaire"
 command -v iw >/dev/null 2>&1 && iw reg get 2>/dev/null | sed -n '1,3p' || echo "(iw absent : pays fixe par wpa_supplicant au demarrage)"
 grep '^country=' /etc/wpa_supplicant/wpa_supplicant.conf 2>/dev/null || echo "(country absent de wpa_supplicant.conf)"
+grep -rh '^options cfg80211' /etc/modprobe.d/ 2>/dev/null || echo "(pas d'option modprobe cfg80211)"
 [[ -n "$WLAN" ]] && command -v iw >/dev/null 2>&1 && iw dev "$WLAN" info 2>/dev/null || true
 PHY="$(cat "/sys/class/net/${WLAN:-x}/phy80211/name" 2>/dev/null || true)"
 if [[ -n "$PHY" ]] && command -v iw >/dev/null 2>&1; then

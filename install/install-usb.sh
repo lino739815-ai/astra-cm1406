@@ -489,6 +489,12 @@ else
   find "$MNT/usr/lib/modules" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
   cp -a "$MODULES_DIR" "$MNT/usr/lib/modules/"
   cp -a "$FIRMWARE_DIR"/. "$MNT/usr/lib/firmware/updates/"
+  # Determinisme firmware MT7925 : les copies ChromeOS ecrasent aussi
+  # celles fournies par l'ISO (priorite de recherche non garantie).
+  if [[ -d "$FIRMWARE_DIR/mediatek/mt7925" ]]; then
+    mkdir -p "$MNT/usr/lib/firmware/mediatek/mt7925"
+    cp -a "$FIRMWARE_DIR/mediatek/mt7925/." "$MNT/usr/lib/firmware/mediatek/mt7925/"
+  fi
   sync
   mark_done inject
 fi
