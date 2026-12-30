@@ -137,6 +137,11 @@ class TestWifiOverlay(unittest.TestCase):
                "wpa-supplicant.service")
         self.assertTrue(svc.exists())
         self.assertIn("wpa_supplicant -u", svc.read_text())
+        # Sans -c, le supplicant demarre sans lire country=FR -> domaine
+        # "monde" -> scan OK mais emission (assoc) interdite (terrain 10).
+        self.assertIn("-c /etc/wpa_supplicant/wpa_supplicant.conf",
+                      svc.read_text())
+        self.assertIn("V_IW", (ROOT / "scripts/fix-wifi.sh").read_text())
         fix = (ROOT / "scripts/fix-wifi.sh").read_text()
         self.assertIn("wpa-supplicant.service", fix)
         chk = (ROOT / "scripts/check-usb.sh").read_text()

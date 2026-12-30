@@ -57,6 +57,9 @@ echo "firmwares MT7925 presents :"
 find /usr/lib/firmware -path '*mt7925*' -type f 2>/dev/null | head -n 20 || true
 
 echo
+command -v iw >/dev/null 2>&1 && iw reg get 2>/dev/null | head -n 3 || echo "iw absent au bootcheck"
+command -v wpa_cli >/dev/null 2>&1 && wpa_cli -i wlan0 status 2>/dev/null | head -n 12 || true
+
 echo "--- audio (mt8189_rt5650 attendu)"
 cat /proc/asound/cards 2>/dev/null || echo "/proc/asound/cards absent"
 command -v wpctl >/dev/null 2>&1 && wpctl status 2>/dev/null | head -n 30 || true

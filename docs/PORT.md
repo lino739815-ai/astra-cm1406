@@ -206,6 +206,17 @@ modules correspondants ne sont pas sur la clé.
    l'installeur et fix-wifi. Si échec persistant, élimination par les
    données : `iw reg get`, test réseau ouvert, lignes auth/deauth du
    journal NM.
+   Terrain 10 (même erreur de connexion après le traitement groupé) :
+   maillon restant identifié — notre service démarrait wpa_supplicant
+   **sans `-c`** (`-u -s` seuls) : lancé sans fichier de configuration,
+   il ne lisait jamais `country=FR`, d'où un domaine « monde » malgré
+   modprobe/iw (dont la présence sur la clé n'était pas confirmée par
+   l'utilisateur). Correctifs : `Exec` du service avec
+   `-c /etc/wpa_supplicant/wpa_supplicant.conf` ; `fix-wifi.sh` affiche
+   en fin de sortie une ligne de vérification (iw/service/country
+   présents sur la clé) pour rendre tout échec de fourniture visible
+   immédiatement ; `bootcheck` journalise le domaine réel et l'état
+   wpa_cli à chaque démarrage.
 8. Son : sortie haut-parleurs, volume F13/F14 ; casque (jack) si dispo.
 9. Luminosité F6/F7, rétroéclairage F8 ; luminosité via centre de contrôle.
 10. Repli : `set-cmdline.sh <cle> --basic` puis redémarrage ; retour `--normal`.
