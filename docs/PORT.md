@@ -217,6 +217,20 @@ modules correspondants ne sont pas sur la clé.
    présents sur la clé) pour rendre tout échec de fourniture visible
    immédiatement ; `bootcheck` journalise le domaine réel et l'état
    wpa_cli à chaque démarrage.
+   Terrain 11 (recherche approfondie demandée par l'utilisateur) :
+   la chaîne `____000000` du firmware est **normale** (observée sur des
+   installs fonctionnelles). En revanche, deux signatures connac
+   documentées correspondent au symptôme « scan parfait, association
+   impossible » : (a) échec d'association 5 GHz sur noyaux récents
+   (mt76/MLO), 2,4 GHz fonctionnel ; (b) différences de profil entre
+   le port Arch fonctionnel (networkd + supplicant nu, jamais de PMF)
+   et NM (PMF « optional » par défaut). Leviers globaux NM confirmés
+   par la doc (`[connection]` dans nm.conf supporte `wifi-sec.pmf`,
+   `wifi-sec.fils`, `wifi.powersave` en défauts) : `zz-cm1406.conf`
+   passe PMF et FILS à `disable`, force `wifi.band=bg` et
+   `wifi.mlo=disable` (clés non supportées silencieusement ignorées
+   par NM). `bootcheck` journalise aussi les lignes assoc/auth/deauth
+   du journal NM à chaque démarrage.
 8. Son : sortie haut-parleurs, volume F13/F14 ; casque (jack) si dispo.
 9. Luminosité F6/F7, rétroéclairage F8 ; luminosité via centre de contrôle.
 10. Repli : `set-cmdline.sh <cle> --basic` puis redémarrage ; retour `--normal`.
