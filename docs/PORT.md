@@ -181,6 +181,19 @@ modules correspondants ne sont pas sur la clé.
    auto-test `iw --version`). `wifi-diag` dump désormais les dernières
    lignes cfg80211, les `GENERAL.CAPABILITIES` NM et journalise la
    raison du `unavailable` pour trancher au prochain passage.
+   Bug terrain 8 (**cause racine**, sortie blocs utilisateur) :
+   `pgrep wpa_supplicant` vide, socket ctrl wlan0 absent
+   (« Failed to connect to non-global ctrl_ifname »), NM
+   `GENERAL.STATE=unavailable REASON="Device is now managed"`.
+   Astra n'a **aucun service wpa_supplicant** dans ses services
+   astra-init (sous systemd Debian, il est démarré par l'unité
+   wpasupplicant) → le processus ne démarre jamais → NM ne peut ni
+   scanner ni associer, quelle que soit la santé pilote/radio/pays.
+   Correctif : service overlay `wpa-supplicant.service`
+   (`Exec=/usr/sbin/wpa_supplicant -u -s`, calqué sur `network.service`),
+   installé par fix-wifi.sh, vérifié par check-usb.sh. Au démarrage,
+   le supplicant lit `country=FR` de l'overlay — le domaine est alors
+   appliqué sans même avoir besoin d'`iw`.
 8. Son : sortie haut-parleurs, volume F13/F14 ; casque (jack) si dispo.
 9. Luminosité F6/F7, rétroéclairage F8 ; luminosité via centre de contrôle.
 10. Repli : `set-cmdline.sh <cle> --basic` puis redémarrage ; retour `--normal`.

@@ -1,0 +1,5 @@
+[Service]
+Description=WPA supplicant (NetworkManager en a besoin pour le Wi-Fi)
+After=dbus
+Exec=/usr/sbin/wpa_supplicant -u -s
+Restart=always

@@ -132,6 +132,11 @@ if [[ -x "$R/usr/sbin/iw" ]]; then
 else
   problem "outil iw ABSENT du rootfs — sudo bash scripts/fix-wifi.sh (release tools)"
 fi
+if [[ -f "$R/System/Library/Astra/services/wpa-supplicant.service" ]]; then
+  ok "service wpa-supplicant present (sans lui NM ne peut pas scanner)"
+else
+  problem "service wpa-supplicant ABSENT : Wi-Fi impossible (NM unavailable) — sudo bash scripts/fix-wifi.sh"
+fi
 
 # fstab coherente avec la cle
 want_uuid="$(cgpt show -i 2 -u "$DEV" 2>/dev/null | tr '[:upper:]' '[:lower:]')"

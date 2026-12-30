@@ -136,6 +136,8 @@ if [[ -d "$OVERLAY" ]]; then
     "$MNT/etc/modules-load.d/astra-cm1406.conf"
   install -D -m 644 "$OVERLAY/System/Library/Astra/services/cm1406-wifi.service" \
     "$MNT/System/Library/Astra/services/cm1406-wifi.service"
+  install -D -m 644 "$OVERLAY/System/Library/Astra/services/wpa-supplicant.service" \
+    "$MNT/System/Library/Astra/services/wpa-supplicant.service"
   install -D -m 755 "$OVERLAY/usr/local/libexec/cm1406/wifi-unblock" \
     "$MNT/usr/local/libexec/cm1406/wifi-unblock"
   install -D -m 755 "$OVERLAY/usr/local/libexec/cm1406/wifi-diag" \
