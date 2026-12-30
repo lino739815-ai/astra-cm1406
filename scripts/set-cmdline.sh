@@ -34,7 +34,7 @@ ac_is_astra_stick "$DEV" \
 P1="$(ac_part "$DEV" 1)"; P2="$(ac_part "$DEV" 2)"
 [[ -b "$P1" && -b "$P2" ]] || die "Partitions $P1 / $P2 absentes."
 
-BASE='console= loglevel=7 init=/sbin/init root=PARTUUID=%U/PARTNROFF=1 rootwait rw noinitrd net.ifnames=0 lsm=capability,landlock,yama,bpf cpuidle.governor=teo irqchip.gicv3_pseudo_nmi=1'
+BASE='console= loglevel=7 init=/sbin/init root=PARTUUID=%U/PARTNROFF=1 rootwait rw noinitrd net.ifnames=0 lsm=capability,landlock,yama,bpf cpuidle.governor=teo irqchip.gicv3_pseudo_nmi=1 cfg80211.ieee80211_regdom=FR'
 case "$MODE" in
   --debug) CMDLINE="${BASE/rootwait/rootdelay=20} panic=5 ignore_loglevel" ;;
   --basic) CMDLINE="$BASE astra.graphics=basic" ;;

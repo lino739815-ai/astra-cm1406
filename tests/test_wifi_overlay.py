@@ -83,6 +83,25 @@ class TestWifiOverlay(unittest.TestCase):
         self.assertIn('hardware/overlay/.', inst)
         self.assertIn("__ASTRA_CM1406_VERSION__", inst)
 
+    def test_iw_provisionne_et_cmdline_regdom(self):
+        # Bug terrain 5 : iw confirme absent de l'ISO Astra (sudo: iw
+        # introuvable). fix-wifi + installeur fournissent iw+libnl-genl
+        # (.deb e EXTRAITS sur l'appareil) ; ceinture : parametre noyau
+        # cfg80211.ieee80211_regdom=FR (mecanisme type Raspberry Pi OS).
+        for rel in ("scripts/fix-wifi.sh", "install/install-usb.sh"):
+            text = (ROOT / rel).read_text()
+            self.assertIn("iw_5.19-1_arm64.deb", text, msg=rel)
+            self.assertIn("libnl-genl-3-200", text, msg=rel)
+            self.assertIn("provision_iw", text, msg=rel)
+        self.assertIn("cfg80211.ieee80211_regdom=FR",
+                      (ROOT / "install/install-usb.sh").read_text())
+        self.assertIn("cfg80211.ieee80211_regdom=FR",
+                      (ROOT / "scripts/set-cmdline.sh").read_text())
+        diag = (ROOT / "hardware/overlay/usr/local/libexec/cm1406/"
+                "wifi-diag").read_text()
+        self.assertIn("wpa_cli", diag)       # scan de repli sans iw
+        self.assertIn("cfg80211:", diag)     # pays enregistre vu en dmesg
+
     def test_wifi_diag_present_et_installe(self):
         diag = ROOT / "hardware/overlay/usr/local/libexec/cm1406/wifi-diag"
         self.assertTrue(diag.exists())

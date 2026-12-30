@@ -33,6 +33,8 @@ echo "--- firmwares MT7925 presents"
 find /usr/lib/firmware -path '*mt7925*' -type f 2>/dev/null || true
 echo "--- erreurs firmware recentes (dmesg)"
 dmesg 2>/dev/null | grep -iE 'mt7925|firmware.*(fail|error|not found)' | tail -n 10 || true
+echo "--- domaine vu par le noyau (dmesg cfg80211 : pays enregistre ?)"
+dmesg 2>/dev/null | grep -iE 'cfg80211:.*(country|regulatory domain)' | tail -n 6 || echo "(aucune ligne cfg80211 pays dans dmesg)"
 
 echo "--- scan force sur ${WLAN:-?} (peut prendre ~15 s)"
 SCAN_N=0; BEST=""
@@ -42,8 +44,16 @@ if [[ -n "$WLAN" ]] && command -v iw >/dev/null 2>&1; then
   BEST="$(printf '%s\n' "$scan" | grep 'signal:' | sort -t' ' -k2 -n -r | head -n 1 | sed 's/^ *//')"
   echo "reseaux vus : $SCAN_N ; plus fort signal : ${BEST:-aucun}"
   printf '%s\n' "$scan" | grep -E 'freq:|signal:|SSID:' | head -n 45 || true
+elif [[ -n "$WLAN" ]] && command -v wpa_cli >/dev/null 2>&1; then
+  echo "(iw absent : scan via wpa_cli, quelques secondes...)"
+  wpa_cli -i "$WLAN" scan >/dev/null 2>&1 || true
+  sleep 6
+  res="$(wpa_cli -i "$WLAN" scan_results 2>/dev/null || true)"
+  SCAN_N="$(printf '%s\n' "$res" | grep -cE '^[0-9a-fA-F]{2}:' || true)"
+  echo "reseaux vus : $SCAN_N"
+  printf '%s\n' "$res" | head -n 45 || true
 else
-  echo "(scan impossible : pas d'interface wlan ou pas de iw)"
+  echo "(scan impossible : pas d'interface wlan, ni iw ni wpa_cli)"
 fi
 
 echo
@@ -62,13 +72,19 @@ elif [[ $blocked -eq 1 ]]; then
 elif [[ "$SCAN_N" == "0" ]]; then
   REG=""
   command -v iw >/dev/null 2>&1 && REG="$(iw reg get 2>/dev/null | sed -n 's/.*country \([[:alnum:]]*\).*/\1/p' | head -n1)"
+  WPAC="$(grep -m1 '^country=' /etc/wpa_supplicant/wpa_supplicant.conf 2>/dev/null | cut -d= -f2)"
   if [[ -z "$REG" || "$REG" == "00" ]]; then
     echo "DOMAINE REGLEMENTAIRE probable : pays = ${REG:-inconnu (iw absent)} alors que le scan est vide."
-    echo "Sans pays (00/monde), le scan actif est interdit sur la plupart des canaux :"
-    echo "liste vide malgre pilote + radio OK (cas terrain 4). Correctif : country=FR dans"
-    echo "/etc/wpa_supplicant/wpa_supplicant.conf (pose par fix-wifi.sh) puis redemarrage ;"
-    echo "ou a chaud si iw existe : sudo iw reg set FR, puis relancer ce diagnostic."
-    echo "NE concluez pas a l'antenne avant ce test."
+    echo "Sans pays (00/monde), le scan actif est interdit sur la plupart des canaux : liste vide"
+    echo "malgre pilote + radio OK (cas terrain 4)."
+    if [[ "$WPAC" == "FR" ]]; then
+      echo "Pourtant country=FR est bien dans wpa_supplicant.conf : verifiez ci-dessus dans dmesg"
+      echo "si le noyau a enregistre FR (lignes cfg80211). Si oui, suspect suivant : ANTENNE."
+      echo "Si non : sudo iw reg set FR (iw fourni par fix-wifi.sh) puis relancez ce diagnostic."
+    else
+      echo "Correctif : country=FR dans /etc/wpa_supplicant/wpa_supplicant.conf (fix-wifi.sh) puis"
+      echo "redemarrage ; ou a chaud si iw existe : sudo iw reg set FR. NE concluez pas a l'antenne avant."
+    fi
   else
     echo "Pilote OK, radio debloquee, pays $REG, scan force VIDE : suspect materiel = ANTENNE."
     echo "Test : rapprochez-vous a <2 m de la box ; si toujours rien alors que le"
