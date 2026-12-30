@@ -39,4 +39,12 @@ jobs:
             scripts/identify-device.sh
 
       - name: Tests unitaires
-        run: python3 -m unittest discover -s tests -v
+        run: |
+          set +e
+          python3 -m unittest discover -s tests -v 2>&1 | tee /tmp/unittest.log
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" -ne 0 ]; then
+            grep -E "FAIL:|ERROR:|AssertionError|Traceback" /tmp/unittest.log | head -n 30 \
+              | while IFS= read -r l; do echo "::error::$l"; done
+          fi
+          exit "$rc"
