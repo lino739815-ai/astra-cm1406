@@ -85,14 +85,24 @@ class TestWifiOverlay(unittest.TestCase):
 
     def test_iw_provisionne_et_cmdline_regdom(self):
         # Bug terrain 5 : iw confirme absent de l'ISO Astra (sudo: iw
-        # introuvable). fix-wifi + installeur fournissent iw+libnl-genl
-        # (.deb e EXTRAITS sur l'appareil) ; ceinture : parametre noyau
-        # cfg80211.ieee80211_regdom=FR (mecanisme type Raspberry Pi OS).
+        # introuvable). Bug terrain 7 : l'extraction .deb SUR le
+        # Chromebook a echoue silencieusement (iw toujours absent) ->
+        # fourniture par archive release "tools-v*" (tar.gz, workflow
+        # build-tools), extraction au simple tar. Ceinture : parametre
+        # noyau cfg80211.ieee80211_regdom=FR (type Raspberry Pi OS).
         for rel in ("scripts/fix-wifi.sh", "install/install-usb.sh"):
             text = (ROOT / rel).read_text()
-            self.assertIn("iw_5.19-1_arm64.deb", text, msg=rel)
+            self.assertIn("astra-cm1406-tools-", text, msg=rel)
+            self.assertIn("TOOLS_URL", text, msg=rel)
             self.assertIn("libnl-genl-3-200", text, msg=rel)
             self.assertIn("provision_iw", text, msg=rel)
+            self.assertNotIn("deb_extract_want", text, msg=rel)
+        self.assertTrue((ROOT / ".github/workflows/build-tools.yml").exists())
+        self.assertIn("/usr/sbin/iw",
+                      (ROOT / "scripts/check-usb.sh").read_text())
+        self.assertIn("GENERAL.CAPABILITIES",
+                      (ROOT / "hardware/overlay/usr/local/libexec/cm1406/"
+                       "wifi-diag").read_text())
         self.assertIn("cfg80211.ieee80211_regdom=FR",
                       (ROOT / "install/install-usb.sh").read_text())
         self.assertIn("cfg80211.ieee80211_regdom=FR",
@@ -100,7 +110,7 @@ class TestWifiOverlay(unittest.TestCase):
         diag = (ROOT / "hardware/overlay/usr/local/libexec/cm1406/"
                 "wifi-diag").read_text()
         self.assertIn("wpa_cli", diag)       # scan de repli sans iw
-        self.assertIn("cfg80211:", diag)     # pays enregistre vu en dmesg
+        self.assertIn("cfg80211", diag)      # pays enregistre vu en dmesg
 
     def test_scan_rand_mac_desactive(self):
         # Scan vide malgre pilote/radio/pays OK : le MAC randomise du
