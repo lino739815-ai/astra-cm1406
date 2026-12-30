@@ -231,6 +231,15 @@ modules correspondants ne sont pas sur la clé.
    `wifi.mlo=disable` (clés non supportées silencieusement ignorées
    par NM). `bootcheck` journalise aussi les lignes assoc/auth/deauth
    du journal NM à chaque démarrage.
+   Terrain 12 : les profils Wi-Fi créés **avant** le terrain 11 peuvent
+   avoir figé d'anciennes valeurs (bande/PMF/MAC) dans leur keyfile, que
+   les défauts globaux ne rattrapent plus. `fix-wifi.sh` supprime donc
+   les `*.nmconnection` existants (recréés au prochain essai ; mot de
+   passe à retaper une fois). `wifi-diag` affiche en plus l'état
+   `wpa_cli status` et les erreurs d'association récentes, avec le test
+   décisif intégré au verdict : un réseau **ouvert** qui passe = faute
+   d'authentification (mot de passe / disposition clavier) ; qui échoue
+   aussi = association (bande, profil, domaine).
 8. Son : sortie haut-parleurs, volume F13/F14 ; casque (jack) si dispo.
 9. Luminosité F6/F7, rétroéclairage F8 ; luminosité via centre de contrôle.
 10. Repli : `set-cmdline.sh <cle> --basic` puis redémarrage ; retour `--normal`.

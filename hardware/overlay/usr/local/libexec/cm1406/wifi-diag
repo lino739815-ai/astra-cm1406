@@ -29,6 +29,12 @@ echo "--- MAC randomisee au scan (conf NM)"
 grep -rh '^wifi.scan-rand-mac-address' /etc/NetworkManager/conf.d/ 2>/dev/null || echo "(defaut NM)"
 echo "--- journal NetworkManager (scan/supplicant/erreurs)"
 grep -iE "scan|supplicant|regdom|country|error|fail|unavailable|${WLAN:-wlan0}" /var/log/astra/network.log 2>/dev/null | tail -n 35 || echo "(journal NM illisible/absent)"
+echo "--- etat d'association (wpa_cli status : wpa_state=COMPLETED si associe)"
+command -v wpa_cli >/dev/null 2>&1 && wpa_cli -i "${WLAN:-wlan0}" status 2>/dev/null || echo "(wpa_cli indisponible)"
+echo "--- erreurs d'association recentes (journal NM)"
+grep -iE 'assoc|auth|deauth|4way|handshake|MIC|disconnect|fail' /var/log/astra/network.log 2>/dev/null | tail -n 20 || true
+echo "--- profils Wi-Fi enregistres (keyfiles NM)"
+ls /etc/NetworkManager/system-connections/ 2>/dev/null || echo "(aucun)"
 echo "--- domaine reglementaire"
 command -v iw >/dev/null 2>&1 && iw reg get 2>/dev/null | sed -n '1,3p' || echo "(iw absent : pays fixe par wpa_supplicant au demarrage)"
 grep '^country=' /etc/wpa_supplicant/wpa_supplicant.conf 2>/dev/null || echo "(country absent de wpa_supplicant.conf)"
@@ -104,7 +110,11 @@ elif [[ "$SCAN_N" == "0" ]]; then
     echo "reclipser les connecteurs, retestez. Sur ChromeOS, le Wi-Fi fonctionne-t-il ?"
   fi
 else
-  echo "Le scan force VOIT des reseaux : le materiel est bon. Si l'assistant reste"
-  echo "vide, c'est NetworkManager (radio) : /var/log/astra/network.log, et le bouton"
-  echo "Wi-Fi de l'assistant a reessayer apres ce diagnostic."
+  echo "Le scan force VOIT des reseaux : le materiel (radio/antenne) est bon."
+  echo "Si la CONNEXION echoue malgre le scan : lisez ci-dessus l'etat wpa_cli"
+  echo "(wpa_state) et les erreurs d'association du journal NM. Test decisif :"
+  echo "connectez-vous a un reseau OUVERT (sans mot de passe) — s'il passe,"
+  echo "le probleme est l'authentification (mot de passe/disposition clavier) ;"
+  echo "s'il echoue aussi, c'est l'association (bande 2,4/5 GHz, profil NM,"
+  echo "domaine reglementaire)."
 fi
