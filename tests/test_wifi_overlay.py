@@ -57,6 +57,32 @@ class TestWifiOverlay(unittest.TestCase):
         chk = (ROOT / "scripts/check-usb.sh").read_text()
         self.assertIn("01-cm1406-rfkill", chk)
 
+    def test_country_fr_wpa(self):
+        # Bug terrain 4 : radio ON + rfkill OK + scan vide = domaine
+        # reglementaire 00 (l'ISO Astra n'a pas le paquet iw). Le pays FR
+        # doit venir de wpa_supplicant (mecanisme du port Arch).
+        conf = (ROOT / "hardware/overlay/etc/wpa_supplicant/"
+                "wpa_supplicant.conf")
+        self.assertTrue(conf.exists())
+        self.assertIn("country=FR", conf.read_text())
+        fix = (ROOT / "scripts/fix-wifi.sh").read_text()
+        self.assertIn("wpa_supplicant.conf", fix)
+        chk = (ROOT / "scripts/check-usb.sh").read_text()
+        self.assertIn("country=FR", chk)
+        diag = (ROOT / "hardware/overlay/usr/local/libexec/cm1406/"
+                "wifi-diag").read_text()
+        self.assertIn("DOMAINE REGLEMENTAIRE", diag)
+
+    def test_installeur_applique_overlay_et_firmware(self):
+        # L'installeur doit appliquer l'overlay du depot (les correctifs
+        # ne doivent pas dependre d'un rebuild du tarball rootfs) et
+        # appeler ensure_mt7925_firmware (regression : fonction definie
+        # mais jamais appelee dans le passe).
+        inst = (ROOT / "install/install-usb.sh").read_text()
+        self.assertIn('ensure_mt7925_firmware "$MNT"', inst)
+        self.assertIn('hardware/overlay/.', inst)
+        self.assertIn("__ASTRA_CM1406_VERSION__", inst)
+
     def test_wifi_diag_present_et_installe(self):
         diag = ROOT / "hardware/overlay/usr/local/libexec/cm1406/wifi-diag"
         self.assertTrue(diag.exists())

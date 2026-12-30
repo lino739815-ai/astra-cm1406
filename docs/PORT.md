@@ -137,6 +137,18 @@ modules correspondants ne sont pas sur la clé.
    chaque action NM — couvre les re-blocages EC tardifs qu'un service
    one-shot au boot peut manquer. Fenêtre de retentatives du service
    portée à 10 essais.
+   Bug terrain 4 (radio ON confirmée par `nmcli radio all`, rfkill non
+   bloqué, scan toujours vide) : **domaine réglementaire 00**. L'ISO
+   Astra n'inclut pas le paquet `iw` (vérifié dans `packages.txt`
+   amont) — `iw reg set FR` du service ne pouvait donc pas s'appliquer.
+   Correctif : `country=FR` dans `/etc/wpa_supplicant/wpa_supplicant.conf`
+   (overlay) — wpa_supplicant applique le pays au démarrage, mécanisme
+   déjà utilisé par le port Arch. Au passage, l'installeur applique
+   désormais l'overlay du dépôt sur le rootfs extrait (les correctifs
+   ne dépendent plus d'un rebuild du tarball) et appelle enfin
+   `ensure_mt7925_firmware` (fonction définie mais jamais appelée
+   depuis PR#5 — les firmwares étaient heureusement dans l'ISO via
+   `firmware-mediatek`).
 8. Son : sortie haut-parleurs, volume F13/F14 ; casque (jack) si dispo.
 9. Luminosité F6/F7, rétroéclairage F8 ; luminosité via centre de contrôle.
 10. Repli : `set-cmdline.sh <cle> --basic` puis redémarrage ; retour `--normal`.

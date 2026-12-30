@@ -58,6 +58,8 @@ unblock_once() {
 if command -v iw >/dev/null 2>&1; then
   iw reg set FR 2>/dev/null && echo "iw reg set FR : OK" || echo "iw reg set FR : refuse (voir wifi-diag)"
   iw reg get 2>/dev/null | sed -n '1,4p' || true
+else
+  echo "iw absent (ISO Astra sans le paquet iw) : pays FR porte par country=FR dans /etc/wpa_supplicant/wpa_supplicant.conf"
 fi
 
 try=0

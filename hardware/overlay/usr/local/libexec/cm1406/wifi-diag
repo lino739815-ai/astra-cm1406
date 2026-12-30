@@ -24,7 +24,8 @@ command -v rfkill >/dev/null 2>&1 && rfkill list || {
 echo "--- NetworkManager"
 command -v nmcli >/dev/null 2>&1 && { nmcli radio all; nmcli device status; } || echo "(nmcli absent)"
 echo "--- domaine reglementaire"
-command -v iw >/dev/null 2>&1 && iw reg get 2>/dev/null | sed -n '1,3p' || echo "(iw absent)"
+command -v iw >/dev/null 2>&1 && iw reg get 2>/dev/null | sed -n '1,3p' || echo "(iw absent : pays fixe par wpa_supplicant au demarrage)"
+grep '^country=' /etc/wpa_supplicant/wpa_supplicant.conf 2>/dev/null || echo "(country absent de wpa_supplicant.conf)"
 [[ -n "$WLAN" ]] && command -v iw >/dev/null 2>&1 && iw dev "$WLAN" info 2>/dev/null || true
 echo "--- journal deblocage"
 tail -n 20 /var/log/astra/cm1406-wifi.log 2>/dev/null || echo "(pas de journal : le service n'a pas tourne ?)"
@@ -59,11 +60,22 @@ if [[ -z "$WLAN" ]]; then
 elif [[ $blocked -eq 1 ]]; then
   echo "RFKILL encore bloque malgre le service : relancez-le (sudo /usr/local/libexec/cm1406/wifi-unblock), sinon blocage dur de l'EC (redemarrage a froid)."
 elif [[ "$SCAN_N" == "0" ]]; then
-  echo "Pilote OK, radio debloquee, scan force VIDE : suspect materiel = ANTENNE."
-  echo "Test : rapprochez-vous a <2 m de la box ; si toujours rien alors que le"
-  echo "telephone voit le reseau, l'antenne (fils coaxiaux clipses sur la carte"
-  echo "MT7925, sous le capot arriere) est deconnectee : machine ETEINTE, ouvrez,"
-  echo "reclipser les connecteurs, retestez. Sur ChromeOS, le Wi-Fi fonctionne-t-il ?"
+  REG=""
+  command -v iw >/dev/null 2>&1 && REG="$(iw reg get 2>/dev/null | sed -n 's/.*country \([[:alnum:]]*\).*/\1/p' | head -n1)"
+  if [[ -z "$REG" || "$REG" == "00" ]]; then
+    echo "DOMAINE REGLEMENTAIRE probable : pays = ${REG:-inconnu (iw absent)} alors que le scan est vide."
+    echo "Sans pays (00/monde), le scan actif est interdit sur la plupart des canaux :"
+    echo "liste vide malgre pilote + radio OK (cas terrain 4). Correctif : country=FR dans"
+    echo "/etc/wpa_supplicant/wpa_supplicant.conf (pose par fix-wifi.sh) puis redemarrage ;"
+    echo "ou a chaud si iw existe : sudo iw reg set FR, puis relancer ce diagnostic."
+    echo "NE concluez pas a l'antenne avant ce test."
+  else
+    echo "Pilote OK, radio debloquee, pays $REG, scan force VIDE : suspect materiel = ANTENNE."
+    echo "Test : rapprochez-vous a <2 m de la box ; si toujours rien alors que le"
+    echo "telephone voit le reseau, l'antenne (fils coaxiaux clipses sur la carte"
+    echo "MT7925, sous le capot arriere) est deconnectee : machine ETEINTE, ouvrez,"
+    echo "reclipser les connecteurs, retestez. Sur ChromeOS, le Wi-Fi fonctionne-t-il ?"
+  fi
 else
   echo "Le scan force VOIT des reseaux : le materiel est bon. Si l'assistant reste"
   echo "vide, c'est NetworkManager (radio) : /var/log/astra/network.log, et le bouton"
