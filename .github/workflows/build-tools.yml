@@ -51,15 +51,22 @@ jobs:
           mkdir -p x out/usr/sbin out/usr/lib/aarch64-linux-gnu dist
           dpkg-deb -x debs/iw.deb x/iw
           dpkg-deb -x debs/genl.deb x/genl
-          install -m 755 x/iw/usr/sbin/iw out/usr/sbin/iw
-          cp -a x/genl/usr/lib/aarch64-linux-gnu/libnl-genl-3-200.so.200* \
-            out/usr/lib/aarch64-linux-gnu/
+          echo "::error::contenu iw.deb : $(find x/iw -type f | head -20 | tr '\n' ' ')"
+          echo "::error::contenu genl.deb : $(find x/genl | head -30 | tr '\n' ' ')"
+          iwbin="$(find x/iw -name iw -type f | head -n 1)"
+          genl_path="$(find x/genl -name 'libnl-genl-3-200.so.200' | head -n 1)"
+          [ -n "$iwbin" ] || { echo "::error::binaire iw introuvable apres extraction" >&2; exit 1; }
+          [ -n "$genl_path" ] || { echo "::error::libnl-genl introuvable apres extraction" >&2; exit 1; }
+          genl_dir="$(dirname "$genl_path")"
+          install -m 755 "$iwbin" out/usr/sbin/iw
+          cp -a "$genl_dir"/libnl-genl-3-200.so.200* out/usr/lib/aarch64-linux-gnu/
           # Garde-fou : ELF aarch64 uniquement (le Chromebook est arm64)
           file out/usr/sbin/iw | tee /tmp/file-iw.txt
-          grep -qi "aarch64" /tmp/file-iw.txt
+          grep -qi "aarch64" /tmp/file-iw.txt || { echo "::error::iw n'est pas un binaire aarch64" >&2; exit 1; }
           tar --sort=name --owner=0 --group=0 --numeric-owner -czf \
             "dist/astra-cm1406-tools-${{ steps.ver.outputs.version }}.tar.gz" -C out usr
-          cd dist && sha256sum *.tar.gz > *.tar.gz.sha256 && ls -l && cat *.sha256
+          for f in dist/*.tar.gz; do sha256sum "$f" > "$f.sha256"; done
+          ls -l dist && cat dist/*.sha256
 
       - name: Artefact (workflow_dispatch)
         if: github.ref_type != 'tag'
