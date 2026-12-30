@@ -77,7 +77,13 @@ fi
 for f in System/Core/astra-init System/Core/sysboard System/Core/astrad System/Library/Astra/services/astrad.service System/Library/Astra/services/cm1406.service; do
   if [[ -e "$R/$f" ]]; then ok "$f present"; else problem "$f ABSENT du rootfs"; fi
 done
-[[ -e "$R/sbin/init" ]] && ok "/sbin/init present" || problem "/sbin/init ABSENT"
+# /sbin/init est un lien ABSOLU vers /System/Core/astra-init : -e le
+# resoudrait cote ChromeOS (ou il n'existe pas). Tester le lien lui-meme.
+if [[ -e "$R/sbin/init" || -L "$R/sbin/init" || -e "$R/usr/sbin/init" || -L "$R/usr/sbin/init" ]]; then
+  ok "/sbin/init present (lien vers astra-init)"
+else
+  problem "/sbin/init ABSENT"
+fi
 
 # Modules du noyau ChromeOS courant
 kv="$(uname -r)"
