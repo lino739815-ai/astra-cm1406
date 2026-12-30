@@ -129,6 +129,19 @@ class TestWifiOverlay(unittest.TestCase):
         self.assertIn("network.log", diag)
         self.assertIn("NO-IR", diag)
 
+    def test_service_supplicant_present(self):
+        # Bug terrain 8 (cause racine) : wpa_supplicant n'avait aucun
+        # service sous astra-init -> jamais demarre -> NM unavailable,
+        # scan impossible. Le service doit exister et etre installe.
+        svc = (ROOT / "hardware/overlay/System/Library/Astra/services/"
+               "wpa-supplicant.service")
+        self.assertTrue(svc.exists())
+        self.assertIn("wpa_supplicant -u", svc.read_text())
+        fix = (ROOT / "scripts/fix-wifi.sh").read_text()
+        self.assertIn("wpa-supplicant.service", fix)
+        chk = (ROOT / "scripts/check-usb.sh").read_text()
+        self.assertIn("wpa-supplicant.service", chk)
+
     def test_wifi_diag_present_et_installe(self):
         diag = ROOT / "hardware/overlay/usr/local/libexec/cm1406/wifi-diag"
         self.assertTrue(diag.exists())
