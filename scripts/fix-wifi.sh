@@ -170,15 +170,23 @@ else
   done
 fi
 sync
+# Verification lisible par l'utilisateur AVANT demontage (sortie finale).
+V_IW=$([[ -x "$MNT/usr/sbin/iw" ]] && echo PRESENT || echo ABSENT)
+V_SUP=$([[ -f "$MNT/System/Library/Astra/services/wpa-supplicant.service" ]] && echo PRESENT || echo ABSENT)
+V_CTRY=$(grep -m1 '^country=' "$MNT/etc/wpa_supplicant/wpa_supplicant.conf" 2>/dev/null || echo "country absent")
 umount "$MNT" || true
 rmdir "$MNT" 2>/dev/null || true
 trap - EXIT
 
 cat <<EOF
 [+] Correctif applique sur $DEV.
+Verification sur la cle : iw=$V_IW | service wpa-supplicant=$V_SUP | $V_CTRY
+(ATTENTION si un element est ABSENT : recopiez-moi la sortie complete ci-dessus.)
 Redemarrez sur la cle (eteindre, rallumer, Ctrl+U) : dans l'assistant
-Astra, la page reseau doit lister les Wi-Fi a portee.
-Si toujours aucun reseau : depuis ChromeOS, lancez
+Astra, la page reseau doit lister les Wi-Fi a portee, et la connexion
+doit passer. Controle rapide apres demarrage (terminal Astra, sudo -i) :
+  iw reg get | head -3     (doit afficher country FR)
+Si toujours aucun reseau ou connexion impossible : depuis ChromeOS, lancez
   sudo bash scripts/check-usb.sh
 et envoyez la sortie — en particulier la section
 /var/log/astra/cm1406.log (elle dira : module charge ? rfkill ?
