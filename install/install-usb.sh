@@ -442,9 +442,20 @@ echo "$KVER" > "$MNT/etc/astra-cm1406/install-kernel.txt"
 sync
 
 # Controles de coherance avant d'ecrire le noyau.
+# PIEGE : /sbin/init du rootfs Astra est un lien symbolique ABSOLU vers
+# /System/Core/astra-init. Teste depuis ChromeOS avec -e, il se resout
+# contre la racine de ChromeOS (ou /System/... n'existe pas) et parait
+# "manquant" alors qu'il est parfait une fois le rootfs monte en racine.
+# On verifie donc l'existence du lien lui-meme (-L), pas sa cible cote hote ;
+# la cible, elle, est controlee juste ci-dessous par son vrai chemin.
+rootfs_init_present() {
+  local mnt="$1"
+  [[ -e "$mnt/sbin/init" || -L "$mnt/sbin/init" \
+     || -e "$mnt/usr/sbin/init" || -L "$mnt/usr/sbin/init" ]]
+}
+rootfs_init_present "$MNT" || die "Rootfs anormal : /sbin/init manquant."
 [[ -x "$MNT/System/Core/astra-init" ]] || die "Rootfs anormal : /System/Core/astra-init manquant ou non executable."
 [[ -x "$MNT/System/Core/sysboard" ]] || die "Rootfs anormal : /System/Core/sysboard manquant ou non executable."
-[[ -e "$MNT/sbin/init" ]] || die "Rootfs anormal : /sbin/init manquant."
 [[ -f "$MNT/System/Library/Astra/services/astrad.service" ]] || die "Rootfs anormal : service astrad manquant."
 echo "== Rootfs verifie : astra-init, bureau et services presents ; noyau $KVER en place."
 
