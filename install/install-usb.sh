@@ -266,8 +266,12 @@ get_rootfs() {
     return 0
   fi
   echo "== Telechargement du rootfs astra-cm1406 ($(basename "$ROOTFS_URL")) — une coupure reprend au meme octet..."
-  curl --fail --location --show-error --proto-redir =https "${ROOTFS_URL}.sha256" -o "$ROOTFS_FILE.sha256" \
-    || die "Impossible de recuperer ${ROOTFS_URL}.sha256 (reseau ?). Lancez sans --resume pour reessayer."
+  rc=0
+  curl --fail --location --show-error --proto-redir =https "${ROOTFS_URL}.sha256" -o "$ROOTFS_FILE.sha256" || rc=$?
+  if (( rc == 22 )); then
+    die "Le serveur repond 404 pour $ROOTFS_URL : la release rootfs-v${PORT_VERSION} n'existe pas encore (le workflow build-rootfs n'a pas publie de rootfs pour cette version), ou l'URL est fausse. Solutions : lancer le workflow build-rootfs du depot (tag rootfs-v${PORT_VERSION}), ou telecharger le .tar.gz + .sha256 et relancer avec : sudo bash install.sh --rootfs ~/MyFiles/Downloads/<archive>.tar.gz"
+  fi
+  (( rc == 0 )) || die "Impossible de recuperer ${ROOTFS_URL}.sha256 (curl $rc, reseau ?). Lancez sans --resume pour reessayer."
   for try in 1 2 3 4; do
     before="$(stat -c %s "$ROOTFS_FILE" 2>/dev/null || echo 0)"
     rc=0

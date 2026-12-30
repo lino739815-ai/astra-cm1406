@@ -24,6 +24,12 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq squashfs-tools libarchive-tools
 
+      - name: Liberer de l'espace disque (ISO + rootfs extrait + archive ~= 10 Gio)
+        run: |
+          df -h .
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc || true
+          df -h .
+
       - name: Version du port
         id: ver
         run: |

@@ -459,6 +459,12 @@ def main(argv=None):
             sqfs = check_squashfs_magic(extract_squashfs_from_iso(
                 args.iso, os.path.join(workdir, "root.sqfs")))
             unsquashfs_extract(sqfs, root, use_sudo=not args.no_sudo)
+            # Le .sqfs temporaire fait ~1,4 Gio : supprime apres extraction
+            # pour laisser la place au rootfs extrait + a l'archive finale (CI).
+            try:
+                os.unlink(sqfs)
+            except OSError:
+                pass
         elif args.squashfs:
             unsquashfs_extract(check_squashfs_magic(args.squashfs), root,
                                use_sudo=not args.no_sudo)
