@@ -62,9 +62,9 @@ jobs:
           echo "::error::contenu iw.deb : $(find x/iw -type f | head -20 | tr '\n' ' ')"
           echo "::error::contenu genl.deb : $(find x/genl | head -30 | tr '\n' ' ')"
           echo "::error::contenu libnl3.deb : $(find x/libnl3 | head -30 | tr '\n' ' ')"
-          iwbin="$(find x/iw -name iw -type f | head -n 1)"
-          genl_path="$(find x/genl -name 'libnl-genl-3.so.200' | head -n 1)"
-          libnl3_path="$(find x/libnl3 -name 'libnl-3.so.200' | head -n 1)"
+          iwbin="$(find x/iw -name iw -type f | head -n 1 || true)"
+          genl_path="$(find x/genl -name 'libnl-genl-3.so.200' | head -n 1 || true)"
+          libnl3_path="$(find x/libnl3 -name 'libnl-3.so.200' | head -n 1 || true)"
           [ -n "$iwbin" ] || { echo "::error::binaire iw introuvable apres extraction" >&2; exit 1; }
           [ -n "$genl_path" ] || { echo "::error::libnl-genl introuvable apres extraction" >&2; exit 1; }
           [ -n "$libnl3_path" ] || { echo "::error::libnl-3 introuvable apres extraction" >&2; exit 1; }
