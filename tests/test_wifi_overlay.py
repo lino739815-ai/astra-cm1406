@@ -120,6 +120,12 @@ class TestWifiOverlay(unittest.TestCase):
                 "zz-cm1406.conf")
         self.assertTrue(conf.exists())
         self.assertIn("wifi.scan-rand-mac-address=no", conf.read_text())
+        # Terrain 11 (recherche) : defauts globaux de profil NM — PMF/FILS
+        # desactives (le port Arch fonctionnel ne les active jamais),
+        # bande 2,4 GHz + MLO off (signature connac 5 GHz KO / 2,4 OK).
+        for needle in ("wifi-sec.pmf=disable", "wifi-sec.fils=disable",
+                       "wifi.band=bg", "wifi.mlo=disable"):
+            self.assertIn(needle, conf.read_text())
         fix = (ROOT / "scripts/fix-wifi.sh").read_text()
         self.assertIn("zz-cm1406.conf", fix)
         chk = (ROOT / "scripts/check-usb.sh").read_text()

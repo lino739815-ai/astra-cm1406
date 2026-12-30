@@ -57,6 +57,7 @@ echo "firmwares MT7925 presents :"
 find /usr/lib/firmware -path '*mt7925*' -type f 2>/dev/null | head -n 20 || true
 
 echo
+grep -iE 'assoc|auth|deauth|4way|handshake|failed' /var/log/astra/network.log 2>/dev/null | tail -n 20 || true
 command -v iw >/dev/null 2>&1 && iw reg get 2>/dev/null | head -n 3 || echo "iw absent au bootcheck"
 command -v wpa_cli >/dev/null 2>&1 && wpa_cli -i wlan0 status 2>/dev/null | head -n 12 || true
 
