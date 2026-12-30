@@ -114,9 +114,10 @@ class TestMakeRootfs(unittest.TestCase):
         if not mksq:
             self.skipTest("mksquashfs absent (installe squashfs-tools en CI)")
         sqfs = os.path.join(self.tmp, "root.sqfs")
-        # NB : -no-progress est une option d'unsquashfs, pas de mksquashfs
-        # (qui imprime alors sa syntaxe et sort en erreur).
-        r = subprocess.run([mksq, "-quiet", self.fixture, sqfs],
+        # NB : ni -no-progress ni -quiet n'existent pour mksquashfs (ce sont
+        # des options d'unsquashfs) : la moindre option inconnue lui fait
+        # imprimer sa syntaxe et sortir en erreur.
+        r = subprocess.run([mksq, self.fixture, sqfs],
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
         # Sans --no-sudo : comme en usage reel sur un PC, le builder passe
