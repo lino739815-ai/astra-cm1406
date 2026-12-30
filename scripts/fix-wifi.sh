@@ -93,6 +93,8 @@ if [[ -d "$OVERLAY" ]]; then
     "$MNT/usr/local/libexec/cm1406/wifi-unblock"
   install -D -m 755 "$OVERLAY/usr/local/libexec/cm1406/wifi-diag" \
     "$MNT/usr/local/libexec/cm1406/wifi-diag"
+  install -D -m 755 "$OVERLAY/etc/NetworkManager/dispatcher.d/01-cm1406-rfkill" \
+    "$MNT/etc/NetworkManager/dispatcher.d/01-cm1406-rfkill"
   install -D -m 755 "$OVERLAY/usr/local/libexec/cm1406/bootcheck" \
     "$MNT/usr/local/libexec/cm1406/bootcheck"
   echo "--- overlay CM1406 a jour (modules-load, rfkill, bootcheck)"
