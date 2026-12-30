@@ -91,6 +91,8 @@ if [[ -d "$OVERLAY" ]]; then
     "$MNT/System/Library/Astra/services/cm1406-wifi.service"
   install -D -m 755 "$OVERLAY/usr/local/libexec/cm1406/wifi-unblock" \
     "$MNT/usr/local/libexec/cm1406/wifi-unblock"
+  install -D -m 755 "$OVERLAY/usr/local/libexec/cm1406/wifi-diag" \
+    "$MNT/usr/local/libexec/cm1406/wifi-diag"
   install -D -m 755 "$OVERLAY/usr/local/libexec/cm1406/bootcheck" \
     "$MNT/usr/local/libexec/cm1406/bootcheck"
   echo "--- overlay CM1406 a jour (modules-load, rfkill, bootcheck)"
