@@ -19,4 +19,16 @@ for d in /sys/class/rfkill/rfkill*; do
       >> /var/log/astra/cm1406-wifi.log 2>/dev/null || true
   fi
 done
+# Domaine FR : si un acteur a remis le domaine a 00 (monde), on repose FR
+# avant que NM/supplicant n'essaient d'emettre (auth/assoc).
+IW_BIN="$(command -v iw 2>/dev/null || true)"
+[[ -n "$IW_BIN" ]] || IW_BIN=/usr/sbin/iw
+if [[ -x "$IW_BIN" ]]; then
+  cur="$("$IW_BIN" reg get 2>/dev/null | sed -n 's/.*country \([[:alnum:]]*\).*/\1/p' | head -n1)"
+  if [[ "$cur" != "FR" ]]; then
+    "$IW_BIN" reg set FR 2>/dev/null || true
+    echo "$(date '+%F %T') dispatcher $action : iw reg set FR (etait ${cur:-inconnu})" \
+      >> /var/log/astra/cm1406-wifi.log 2>/dev/null || true
+  fi
+fi
 exit 0

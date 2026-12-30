@@ -128,6 +128,14 @@ provision_iw() { # racine du rootfs assemblee
   rm -rf "$tmp"
   return 0
 }
+# Determinisme firmware MT7925 : les copies ChromeOS (machine de reference
+# fonctionnelle) ecrasent celles de l'ISO aux deux emplacements possibles.
+if [[ -d /lib/firmware/mediatek/mt7925 ]]; then
+  mkdir -p "$MNT/usr/lib/firmware/mediatek/mt7925" "$FW_DIR"
+  cp -a /lib/firmware/mediatek/mt7925/. "$MNT/usr/lib/firmware/mediatek/mt7925/"
+  cp -a /lib/firmware/mediatek/mt7925/. "$FW_DIR/"
+  echo "--- firmwares MT7925 ChromeOS recopies (priorite sur ceux de l'ISO)"
+fi
 provision_iw "$MNT"
 
 # 2.+3.+4. Overlay a jour (modules, service rfkill, autodiagnostic)
@@ -148,6 +156,8 @@ if [[ -d "$OVERLAY" ]]; then
     "$MNT/etc/wpa_supplicant/wpa_supplicant.conf"
   install -D -m 644 "$OVERLAY/etc/NetworkManager/conf.d/zz-cm1406.conf" \
     "$MNT/etc/NetworkManager/conf.d/zz-cm1406.conf"
+  install -D -m 644 "$OVERLAY/etc/modprobe.d/cfg80211.conf" \
+    "$MNT/etc/modprobe.d/cfg80211.conf"
   install -D -m 755 "$OVERLAY/usr/local/libexec/cm1406/bootcheck" \
     "$MNT/usr/local/libexec/cm1406/bootcheck"
   echo "--- overlay CM1406 a jour (modules-load, rfkill, bootcheck)"

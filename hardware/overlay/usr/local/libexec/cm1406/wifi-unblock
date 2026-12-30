@@ -56,8 +56,20 @@ unblock_once() {
 # Domaine reglementaire : FR (l'utilisateur est en France). Sans effet si
 # iw est absent ou si le noyau refuse (log seulement).
 if command -v iw >/dev/null 2>&1; then
-  iw reg set FR 2>/dev/null && echo "iw reg set FR : OK" || echo "iw reg set FR : refuse (voir wifi-diag)"
+  # Boucle de verification : on ne se contente pas d'envoyer la commande,
+  # on relit le domaine reel (un acteur tardif peut remettre 00).
+  for ra in 1 2 3; do
+    iw reg set FR 2>/dev/null || true
+    cur="$(iw reg get 2>/dev/null | sed -n 's/.*country \([[:alnum:]]*\).*/\1/p' | head -n1)"
+    echo "domaine reglementaire : ${cur:-inconnu} (vise FR, essai $ra)"
+    [[ "$cur" == "FR" ]] && break
+    sleep 2
+  done
   iw reg get 2>/dev/null | sed -n '1,4p' || true
+  for w in /sys/class/net/wlan*; do
+    [[ -e "$w" ]] || continue
+    iw dev "$(basename "$w")" set power_save off 2>/dev/null || true
+  done
 else
   echo "iw absent (ISO Astra sans le paquet iw) : pays FR porte par country=FR dans /etc/wpa_supplicant/wpa_supplicant.conf"
 fi

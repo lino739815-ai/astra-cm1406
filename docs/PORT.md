@@ -194,6 +194,18 @@ modules correspondants ne sont pas sur la clé.
    installé par fix-wifi.sh, vérifié par check-usb.sh. Au démarrage,
    le supplicant lit `country=FR` de l'overlay — le domaine est alors
    appliqué sans même avoir besoin d'`iw`.
+   Terrain 9 (le scan fonctionne, la connexion échoue partout malgré
+   la proximité du routeur) : traitement **groupé** demandé par
+   l'utilisateur, élimination ensuite — (a) `options cfg80211
+   ieee80211_regdom=FR` en modprobe.d (le paramètre cmdline ne vaut que
+   pour un cfg80211 builtin ; ici module chargé par mt7925e) ;
+   (b) `wifi-unblock` vérifie le domaine réel en boucle (3 essais,
+   relecture `iw reg get`) + `power_save off` ; (c) le hook dispatcher
+   repose FR si un acteur remet 00 ; (d) firmware MT7925 ChromeOS
+   normatif aux deux emplacements (`updates/` + chemin ISO) dans
+   l'installeur et fix-wifi. Si échec persistant, élimination par les
+   données : `iw reg get`, test réseau ouvert, lignes auth/deauth du
+   journal NM.
 8. Son : sortie haut-parleurs, volume F13/F14 ; casque (jack) si dispo.
 9. Luminosité F6/F7, rétroéclairage F8 ; luminosité via centre de contrôle.
 10. Repli : `set-cmdline.sh <cle> --basic` puis redémarrage ; retour `--normal`.

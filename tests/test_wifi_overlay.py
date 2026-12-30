@@ -142,6 +142,29 @@ class TestWifiOverlay(unittest.TestCase):
         chk = (ROOT / "scripts/check-usb.sh").read_text()
         self.assertIn("wpa-supplicant.service", chk)
 
+    def test_regdom_groupes_et_firmware_prioritaire(self):
+        # Terrain 9 (traitement groupe, elimination ensuite) : scan OK
+        # mais connexion impossible. Tous les leviers domaine d'un coup :
+        # modprobe cfg80211 (le cmdline ne vaut que pour builtin),
+        # verification en boucle dans wifi-unblock, repose par le
+        # dispatcher, firmware ChromeOS prioritaire aux deux endroits.
+        mod = ROOT / "hardware/overlay/etc/modprobe.d/cfg80211.conf"
+        self.assertTrue(mod.exists())
+        self.assertIn("options cfg80211 ieee80211_regdom=FR", mod.read_text())
+        ub = (ROOT / "hardware/overlay/usr/local/libexec/cm1406/"
+              "wifi-unblock").read_text()
+        self.assertIn("vise FR", ub)
+        disp = (ROOT / "hardware/overlay/etc/NetworkManager/dispatcher.d/"
+                "01-cm1406-rfkill").read_text()
+        self.assertIn("reg set FR", disp)
+        fix = (ROOT / "scripts/fix-wifi.sh").read_text()
+        self.assertIn("cfg80211.conf", fix)
+        self.assertIn("/lib/firmware/mediatek/mt7925/.", fix)
+        inst = (ROOT / "install/install-usb.sh").read_text()
+        self.assertIn("mediatek/mt7925/.", inst)
+        chk = (ROOT / "scripts/check-usb.sh").read_text()
+        self.assertIn("ieee80211_regdom=FR", chk)
+
     def test_wifi_diag_present_et_installe(self):
         diag = ROOT / "hardware/overlay/usr/local/libexec/cm1406/wifi-diag"
         self.assertTrue(diag.exists())
