@@ -324,6 +324,12 @@ class TestWifiOverlay(unittest.TestCase):
         self.assertIn("proprietes sensibles", diag)
         self.assertIn("cloned-mac-address", diag)
 
+    def test_terrain27_installateur_indique_unmask(self):
+        # Correctif Wi-Fi valide applique aux builds : l'installateur de 0
+        # (mode masque) indique la commande de demasquage integree.
+        inst = (ROOT / "install/install-usb.sh").read_text()
+        self.assertIn("cm1406-wifi-unmask", inst)
+
     def test_terrain23_backend_stderr_nm(self):
         # NM 1.52 sur l'appareil : no-syslog=true seul sans effet
         # constate (network.log toujours a 0 octet) -> backend=stderr.

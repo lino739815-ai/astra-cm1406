@@ -595,6 +595,7 @@ else
     "[keyfile]" "unmanaged-devices=interface-name:wlan*,interface-name:wl*" \
     > "$MNT/etc/NetworkManager/conf.d/zz-cm1406-terminal.conf"
   echo "== Carte Wi-Fi MASQUEE pour le 1er demarrage (terminal accessible ; fix-wifi.sh pour demasquer)."
+  echo "== Apres le 1er demarrage, activer le Wi-Fi depuis un terminal Astra : sudo /usr/local/libexec/cm1406/cm1406-wifi-unmask"
 fi
 
 if (( DRY_RUN )); then

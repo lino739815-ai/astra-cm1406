@@ -382,6 +382,18 @@ modules correspondants ne sont pas sur la clé.
    commande depuis un terminal Astra, sans retour ChromeOS.
    Validation restante : reconnexion automatique après reboot
    complet et ouverture de l'assistant en état `connected`.
+   Terrain 27 (validation + application aux builds) : l'utilisateur
+   confirme que les Paramètres acceptent le profil créé depuis le
+   terminal — le même profil NM fonctionne en CLI et en GUI, le
+   correctif Wi-Fi est validé de bout en bout. Application aux
+   builds GitHub : l'installateur de 0 (mode masqué) affiche la
+   commande de démasquage intégrée (`cm1406-wifi-unmask`, terrain 25)
+   dès l'installation ; tous les correctifs des terrains 22–26 sont
+   dans l'overlay appliqué par l'installateur et par `fix-wifi.sh`
+   (ils seront aussi dans le prochain tarball rootfs reconstruit).
+   Nouveau problème signalé par l'utilisateur : **pas de son**
+   (carte `mt8189_rt5650` attendue) — repérage audio lancé
+   (cartes ALSA, modules, UCM, PipeWire/WirePlumber, dmesg).
    Terrain 26 (retour terrain : CLI OK, GUI KO) : `nmcli dev wifi
    connect` active la connexion, mais depuis les Paramètres/
    l'assistant, la connexion échoue toujours. Hypothèse directrice :
