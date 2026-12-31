@@ -346,6 +346,14 @@ modules correspondants ne sont pas sur la clé.
    `zz-cm1406-terminal.conf` (`unmanaged` persistant sinon) —
    l'installation de 0 et `fix-wifi.sh` n'ont pas ce souci (boot
    suivant).
+   Terrain 23 (suite logs) : sur l'appareil NM 1.52,
+   `no-syslog=true` seul reste **sans effet** constaté
+   (`network.log` toujours 0 octet, NM en premier plan muet) :
+   `zz-cm1406.conf` ajoute `backend=stderr`. À défaut de logs NM,
+   le journal **supplicant** (stderr depuis le retrait de `-s`)
+   suffit au diagnostic d'association (`CTRL-EVENT-ASSOC-REJECT`,
+   codes de raison) et il est désormais redémarré avec la nouvelle
+   Exec via `Restart=always`.
 8. Son : sortie haut-parleurs, volume F13/F14 ; casque (jack) si dispo.
 9. Luminosité F6/F7, rétroéclairage F8 ; luminosité via centre de contrôle.
 10. Repli : `set-cmdline.sh <cle> --basic` puis redémarrage ; retour `--normal`.

@@ -303,6 +303,12 @@ class TestWifiOverlay(unittest.TestCase):
         diag = (ROOT / "hardware/overlay/usr/local/libexec/cm1406/wifi-diag").read_text()
         self.assertIn("wpa-supplicant.log", diag)
 
+    def test_terrain23_backend_stderr_nm(self):
+        # NM 1.52 sur l'appareil : no-syslog=true seul sans effet
+        # constate (network.log toujours a 0 octet) -> backend=stderr.
+        conf = (ROOT / "hardware/overlay/etc/NetworkManager/conf.d/zz-cm1406.conf").read_text()
+        self.assertIn("backend=stderr", conf)
+
 
 if __name__ == "__main__":
     unittest.main()
