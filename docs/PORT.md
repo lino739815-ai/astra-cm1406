@@ -304,6 +304,15 @@ modules correspondants ne sont pas sur la clé.
    téléchargement, le tarball fait partie des files locaux et
    l'installation de 0 est 100 % hors-ligne. `.gitignore` exclut
    `*.tar.gz` (+ `.sha256`) des commits accidentels.
+   Terrain 19 (visibilité temps réel demandée par l'utilisateur) :
+   `--progress-bar` forcé sur **tous** les téléchargements de
+   `install-usb.sh` (sha, tarball rootfs en reprise incluse,
+   firmwares, outils) et de `fix-wifi.sh` — sans cela, le compteur
+   curl par défaut est supprimé dès que la sortie passe dans le pipe
+   `tee` du journal, et les téléchargements firmware/outils étaient
+   carrément silencieux (`-sS` + `2>/dev/null` retirés). Bannière au
+   démarrage rappelant les logs temps réel (terminal + fichier,
+   `tail -f` depuis un autre terminal).
 8. Son : sortie haut-parleurs, volume F13/F14 ; casque (jack) si dispo.
 9. Luminosité F6/F7, rétroéclairage F8 ; luminosité via centre de contrôle.
 10. Repli : `set-cmdline.sh <cle> --basic` puis redémarrage ; retour `--normal`.

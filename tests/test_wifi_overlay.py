@@ -265,6 +265,17 @@ class TestWifiOverlay(unittest.TestCase):
         ignore = (ROOT / ".gitignore").read_text()
         self.assertIn("*.tar.gz", ignore)
 
+    def test_terrain19_barres_de_progression(self):
+        # Logs temps reel + barre de progression sur CHAQUE telechargement
+        # (installeur : sha, rootfs x2 modes, firmwares, outils ;
+        # fix-wifi : firmwares, outils). Sans --progress-bar, le pipe
+        # tee supprime le compteur curl par defaut.
+        inst = (ROOT / "install/install-usb.sh").read_text()
+        self.assertGreaterEqual(inst.count("--progress-bar"), 5)
+        self.assertIn("Logs en temps reel", inst)
+        fix = (ROOT / "scripts/fix-wifi.sh").read_text()
+        self.assertGreaterEqual(fix.count("--progress-bar"), 2)
+
 
 if __name__ == "__main__":
     unittest.main()
