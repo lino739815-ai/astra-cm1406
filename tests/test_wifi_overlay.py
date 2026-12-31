@@ -381,7 +381,8 @@ class TestWifiOverlay(unittest.TestCase):
             self.assertIn(needle, ptext)
         self.assertIn("SW_HEADPHONE_INSERT", jack.read_text())
         stext = sess.read_text()
-        for needle in ("pipewire-0", "setpriv", "--init-groups", "audio-profile"):
+        for needle in ("pipewire-0", "setpriv", "--init-groups", "audio-profile",
+                       "cm1406-audio.log", "tee -a"):
             self.assertIn(needle, stext)
         svc = (ROOT / "hardware/overlay/System/Library/Astra/services/"
                "cm1406-audio-session.service")

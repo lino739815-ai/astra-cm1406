@@ -15,8 +15,12 @@ set -u
 LOG=/var/log/astra/cm1406-audio.log
 PROFILE=/usr/local/libexec/cm1406/audio-profile
 mkdir -p "$(dirname "$LOG")" 2>/dev/null || true
+: >>"$LOG" 2>/dev/null || true
 
-log() { echo "cm1406-audio-session: $*"; }
+# Journalise aussi dans $LOG (terrain 31) : la presence du fichier prouve
+# que le superviseur a demarre, meme avant toute session utilisateur.
+log() { printf '%s\n' "cm1406-audio-session: $*" | tee -a "$LOG" >/dev/null 2>&1 || true; }
+log "superviseur demarre (pid $$)."
 
 run_espace() {  # uid -> "nom home rundir" pour la session de cet uid
   local uid="$1" name home

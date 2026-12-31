@@ -455,6 +455,14 @@ modules correspondants ne sont pas sur la clé.
    (assistant de première installation). Réglages :
    `/etc/cm1406/audio.conf`. Validation terrain en attente (son,
    branchement casque, micro interne).
+   Terrain 31 (premier retour terrain 30) : les noeuds pro-audio existent
+   et le defaut est bien le haut-parleur, mais volumes a 0 % et journal
+   `cm1406-audio.log` absent — le profil de session n'a jamais ete
+   lance par le superviseur (service absent de la cle ou session non
+   detectee). Le superviseur journalise des son demarrage dans
+   `cm1406-audio.log` (la presence du fichier prouve qu'il tourne) ;
+   diagnostic terrain en cours (presence du service, processus,
+   socket de session, journal de demarrage astra-init).
    Terrain 26 (retour terrain : CLI OK, GUI KO) : `nmcli dev wifi
    connect` active la connexion, mais depuis les Paramètres/
    l'assistant, la connexion échoue toujours. Hypothèse directrice :
