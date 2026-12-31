@@ -210,6 +210,17 @@ class TestWifiOverlay(unittest.TestCase):
         self.assertIn("cm1406-wifi-connect", fix)
         self.assertIn("regulatory.db", fix)
 
+    def test_terrain14_mode_terminal(self):
+        # Retour demande a l'etat pre-terrain 8 : plus de service
+        # supplicant sur la cle (aucun scan), terminal accessible,
+        # annulation par un simple fix-wifi.sh.
+        script = ROOT / "scripts/terminal-mode.sh"
+        self.assertTrue(script.exists())
+        text = script.read_text()
+        for needle in ("wpa-supplicant.service", "rm -f", "ac_is_astra_stick",
+                       "fix-wifi.sh"):
+            self.assertIn(needle, text)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -253,6 +253,15 @@ modules correspondants ne sont pas sur la clé.
    qui réplique l'original (supplicant nu sur l'interface + DHCP) ;
    `fix-wifi.sh` recopie aussi `regulatory.db` ChromeOS aux deux
    emplacements firmware.
+   Terrain 14 (à la demande de l'utilisateur) : retour volontaire à
+   l'état Wi-Fi **d'avant le terrain 8** pour retrouver l'accès au
+   terminal — `scripts/terminal-mode.sh` supprime le service
+   `wpa-supplicant` de la clé (aucun réseau détecté, l'assistant ne
+   bloque plus sur la connexion, bureau/terminal accessible). C'est
+   l'état exact des terrains ≤ 7 côté détection. Annulation en une
+   commande : relancer `scripts/fix-wifi.sh` (réinstalle le service ;
+   sa ligne `Verification` affichera alors `ABSENT` tant que le mode
+   terminal est actif, ce qui est normal).
 8. Son : sortie haut-parleurs, volume F13/F14 ; casque (jack) si dispo.
 9. Luminosité F6/F7, rétroéclairage F8 ; luminosité via centre de contrôle.
 10. Repli : `set-cmdline.sh <cle> --basic` puis redémarrage ; retour `--normal`.
