@@ -463,6 +463,18 @@ modules correspondants ne sont pas sur la clé.
    `cm1406-audio.log` (la presence du fichier prouve qu'il tourne) ;
    diagnostic terrain en cours (presence du service, processus,
    socket de session, journal de demarrage astra-init).
+   Terrain 32 (lancement manuel du profil sur l'appareil) : deux bugs
+   reveles — (a) la substitution de processus (`read < <(jack_state)`)
+   echoue (`/dev/fd/63` introuvable dans l'environnement astra-init) et
+   `set -u` tue le script avant le routage : lectures d'etat desormais
+   en chaines pures, sans `< <(` ; (b) le volume retombe a 0 % apres
+   recreation du noeud consecutivement a `set-card-profile` (l'etat
+   stocke par WirePlumber, jamais regle, gagne) : `wait_volume`
+   reapplique jusqu'a tenue, et un volume sauvegarde a 0 % est traite
+   comme absent (defauts 60/40). Reste ouvert : `audio-jack --status`
+   en echec sur l'appareil (peripherique evdev absent ou droits du
+   compte) — diagnostic en cours ; et le superviseur de session, dont
+   la presence sur la cle reste a confirmer.
    Terrain 26 (retour terrain : CLI OK, GUI KO) : `nmcli dev wifi
    connect` active la connexion, mais depuis les Paramètres/
    l'assistant, la connexion échoue toujours. Hypothèse directrice :

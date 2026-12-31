@@ -108,10 +108,16 @@ save_volumes() {
 }
 
 restore_volume() {
+  # Affiche le pourcentage retenu (capture par l'appelant) ; erreurs sur stderr.
   local saved n
-  has_node sinks "$1" || return 0
+  if ! has_node sinks "$1"; then
+    echo "$2"
+    return 0
+  fi
   saved="$(awk -v s="$1" '$1 == s { v = $2 } END { print v }' "$VOL_FILE" 2>/dev/null)"
-  if [[ "$saved" =~ ^([0-9]+)%$ ]]; then
+  # Un volume sauvegarde a 0 % est un etat empoisonne (noeud jamais regle,
+  # constate terrain 32) : on retombe sur le defaut du premier demarrage.
+  if [[ "$saved" =~ ^([0-9]+)%$ && "${BASH_REMATCH[1]}" != 0 ]]; then
     n="${BASH_REMATCH[1]}"
   else
     n="$2"
@@ -120,6 +126,21 @@ restore_volume() {
   [[ "$n" =~ ^[0-9]+$ ]] || n=50
   (( n <= 100 )) || n=100
   pactl set-sink-volume "$1" "$n%" || log "impossible de regler le volume de $1."
+  echo "$n"
+}
+
+wait_volume() {
+  # Le noeud peut etre recree juste apres set-card-profile et repartir du
+  # volume stocke par WirePlumber (0 % constate terrain 32) : reapplique
+  # jusqu'a ce que la valeur tienne, sans bloquer indefiniment.
+  local sink="$1" pct="$2" i got
+  for ((i = 0; i < 15; i++)); do
+    got="$(vol_get "$sink")"
+    [[ "$got" == "$pct%" ]] && return 0
+    pactl set-sink-volume "$sink" "$pct%" >/dev/null 2>&1 || true
+    sleep 1
+  done
+  log "volume de $sink toujours a $(vol_get "$sink") apres reapplications (vise $pct%)."
 }
 
 select_local_sink() {
@@ -193,7 +214,7 @@ set_hifi_profile() {
 }
 
 main_setup() {
-  local hw sp hpv mic
+  local hw sp hpv mic js spv hpv2
   for c in pactl alsaucm amixer flock; do
     command -v "$c" >/dev/null 2>&1 || { log "$c manquant (pile son Astra incomplete) ; rien a faire."; exit 0; }
   done
@@ -223,8 +244,10 @@ main_setup() {
   fi
   wait_for 15 has_node sinks "$SINK_SPK" || log "$SINK_SPK n'est pas apparu."
   sp="$CM1406_SPEAKER_VOLUME"; hpv="$CM1406_HEADPHONE_VOLUME"
-  restore_volume "$SINK_SPK" "$sp"
-  restore_volume "$SINK_HP" "$hpv"
+  spv="$(restore_volume "$SINK_SPK" "$sp")"
+  hpv2="$(restore_volume "$SINK_HP" "$hpv")"
+  wait_volume "$SINK_SPK" "$spv"
+  wait_volume "$SINK_HP" "$hpv2"
   save_volumes
   pactl set-sink-mute "$SINK_SPK" 0 2>/dev/null || true
 
@@ -232,7 +255,10 @@ main_setup() {
     log "suivi du jack casque/micro active."
     exec python3 "$JACK" --watch "$SELF" route
   fi
-  read -r hp mic < <(jack_state)
+  # Pas de substitution de processus : /dev/fd est inutilisable dans cet
+  # environnement (constate terrain 32, descripteur 63 introuvable).
+  js="$(jack_state)"
+  hp="${js%% *}"; mic="${js##* }"
   [[ "$CM1406_JACK_SWITCH" == 1 ]] && log "bascule jack indisponible (python3 manquant, pas de peripherique '$ALSA_NAME Headset Jack', ou droits evdev insuffisants)."
   route "$hp" "$mic"
   exec sleep infinity
@@ -243,7 +269,8 @@ case "${1:-}" in
   route)
     detect || { log "carte ALSA $ALSA_NAME introuvable."; exit 1; }
     if [[ "${2:-}" == auto ]]; then
-      read -r hp mic < <(jack_state)
+      js="$(jack_state)"
+      hp="${js%% *}"; mic="${js##* }"
     else
       hp="${2:-0}"; mic="${3:-0}"
     fi
