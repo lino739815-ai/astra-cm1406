@@ -505,6 +505,19 @@ modules correspondants ne sont pas sur la clé.
    et micro interne (jamais suspendus, volume conserve) ; les autres
    PCM gardent la suspension par defaut. Validation au reboot :
    journal du superviseur (terrain 33) + volume a 60 % + son + jack.
+   Terrain 35 (premier reboot terrain 33/34) : le journal du
+   superviseur existe (demarrage logge) mais l'enfant n'est toujours
+   jamais lance — aucune ligne de lancement, boucle « termine code
+   127 » : signature exacte de l'ancienne sentinelle (`wait 0` dans
+   la branche de mort du terrain 31). Le fichier sur la cle est donc
+   encore le terrain 31 : le `curl` du terrain 33 n'a pas pris
+   (cache CDN de raw.githubusercontent ou erreur silencieuse) —
+   les transferts sont desormais a verifier par `grep` systematique.
+   Durcissement du superviseur : chemins absolus pour tous les
+   outils externes (setsid/setpriv/env/timeout/id/getent/ps/usermod,
+   PATH d'astra-init inconnu), ligne de lancement journalisee AVANT
+   exec, et ligne « outils: » au demarrage (command -v + PATH) pour
+   trancher au prochain boot si un binaire manque.
    Terrain 26 (retour terrain : CLI OK, GUI KO) : `nmcli dev wifi
    connect` active la connexion, mais depuis les Paramètres/
    l'assistant, la connexion échoue toujours. Hypothèse directrice :
