@@ -394,6 +394,23 @@ modules correspondants ne sont pas sur la clé.
    Nouveau problème signalé par l'utilisateur : **pas de son**
    (carte `mt8189_rt5650` attendue) — repérage audio lancé
    (cartes ALSA, modules, UCM, PipeWire/WirePlumber, dmesg).
+   Terrain 28 (cause du silence trouvée) : matériel et pile sains
+   (carte `mt8189rt5650`, périphériques DL0–DL25/HDMI énumérés,
+   modules `snd_soc_mt8189_afe`/`mt8189_nau8825` chargés,
+   PipeWire+WirePlumber+pipewire-pulse actifs), mais **aucune sink
+   réelle** : seul `auto_null` (Dummy Output) existe côté
+   PipeWire. Cause racine prouvée par `alsaucm` : l'import de
+   notre UCM échoue (`failed to import mt8189rt5650 use case
+   configuration -2`). Les deux `HiFi.conf` de l'overlay (copies
+   `mt8189_rt5650/` et `conf.d/mt8189_rt5650/`) contiennent des
+   `EDIDFile` vers `/sys/class/drm/card0-DP-1/edid` et
+   `card0-HDMI-A-1/edid`, connecteurs absents du CM1406 (panneau
+   eDP interne) : alsa-lib rejette toute la configuration à
+   l'import, WirePlumber ne peut donc créer aucun profil/sink ALSA
+   (et `speaker-test hw:0,0` échoue en `EINVAL` faute de verbe UCM
+   appliqué). Correctif : lignes `EDIDFile` retirées des deux
+   copies (les périphériques HDMI restent définis, sans détection
+   EDID).
    Terrain 26 (retour terrain : CLI OK, GUI KO) : `nmcli dev wifi
    connect` active la connexion, mais depuis les Paramètres/
    l'assistant, la connexion échoue toujours. Hypothèse directrice :

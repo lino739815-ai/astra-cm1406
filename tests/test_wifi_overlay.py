@@ -330,6 +330,14 @@ class TestWifiOverlay(unittest.TestCase):
         inst = (ROOT / "install/install-usb.sh").read_text()
         self.assertIn("cm1406-wifi-unmask", inst)
 
+    def test_terrain28_ucm_sans_edidfile(self):
+        # Les EDIDFile DP/HDMI pointent vers des connecteurs absents du
+        # CM1406 : alsa-lib echoue l'import UCM entier (-2 constate sur
+        # l'appareil) et WirePlumber ne cree aucune sink reelle.
+        for sub in ("mt8189_rt5650", "conf.d/mt8189_rt5650"):
+            hifi = (ROOT / f"hardware/overlay/usr/share/alsa/ucm2/{sub}/HiFi.conf").read_text()
+            self.assertNotIn("EDIDFile", hifi)
+
     def test_terrain23_backend_stderr_nm(self):
         # NM 1.52 sur l'appareil : no-syslog=true seul sans effet
         # constate (network.log toujours a 0 octet) -> backend=stderr.
