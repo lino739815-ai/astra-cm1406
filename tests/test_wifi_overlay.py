@@ -393,6 +393,18 @@ class TestWifiOverlay(unittest.TestCase):
         self.assertIn("CM1406_AUDIO_PROFILE=pro-audio", conf)
         self.assertIn("CM1406_JACK_SWITCH=1", conf)
 
+    def test_terrain32_audio_sans_substitution_processus(self):
+        # Terrain 32 (retour terrain : lancement manuel du profil) :
+        # - la substitution de processus (< <(...)) plante (/dev/fd/63
+        #   introuvable) et set -u tue le script avant le routage ;
+        # - le volume retombe a 0 % apres recreation du noeud : il faut
+        #   reappliquer jusqu'a tenue, et ignorer un volume sauvegarde a 0.
+        prof = (ROOT / "hardware/overlay/usr/local/libexec/cm1406/"
+                "audio-profile").read_text()
+        self.assertNotIn("< <(", prof)
+        self.assertIn("wait_volume", prof)
+        self.assertIn('BASH_REMATCH[1]}" != 0', prof)
+
     def test_terrain23_backend_stderr_nm(self):
         # NM 1.52 sur l'appareil : no-syslog=true seul sans effet
         # constate (network.log toujours a 0 octet) -> backend=stderr.
