@@ -366,6 +366,22 @@ modules correspondants ne sont pas sur la clé.
    supplicant tant qu'aucune tentative GUI n'a été jouée pendant le
    suivi — la procédure « tentative d'abord, journal ensuite » est
    celle à utiliser.
+   Terrain 25 — **première connexion Wi-Fi réussie sur l'appareil** :
+   après démasquage manuel complet + reboot propre (blacklist retirée,
+   `mt7925e` chargé, service supplicant recréé, conf terminal
+   supprimée, NM relancé par astra-init), `nmcli dev wifi connect`
+   active `wlan0` sur Freebox-2203 (WPA2/WPA3, bande 2,4 GHz via les
+   défauts terrain 11) et l'appareil est `connected`. Les échecs
+   « connexion impossible » des terrains 9–13 s'expliquent a
+   posteriori par les états transitoires empilés (instances NM/
+   supplicant relancées à la main sous l'init, `unmanaged` en cache,
+   logs syslog perdus) autant que par les réglages eux-mêmes — en
+   état propre au boot, le chemin NM+supplicant+cfg80211 FR
+   fonctionne tel quel. La séquence manuelle gagnante est figée dans
+   `cm1406-wifi-unmask` (overlay, sur la machine) : démasquage en une
+   commande depuis un terminal Astra, sans retour ChromeOS.
+   Validation restante : reconnexion automatique après reboot
+   complet et ouverture de l'assistant en état `connected`.
 8. Son : sortie haut-parleurs, volume F13/F14 ; casque (jack) si dispo.
 9. Luminosité F6/F7, rétroéclairage F8 ; luminosité via centre de contrôle.
 10. Repli : `set-cmdline.sh <cle> --basic` puis redémarrage ; retour `--normal`.
