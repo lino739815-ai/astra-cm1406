@@ -333,8 +333,11 @@ def verify_root(root):
                 "System/Library/Astra/services/elogind.service",
                 "System/Library/Astra/services/dbus.service",
                 "System/Library/Astra/services/cm1406.service",
+                "System/Library/Astra/services/cm1406-audio.service",
                 "etc/modules-load.d/astra-cm1406.conf",
+                "etc/wireplumber/wireplumber.conf.d/51-cm1406-audio.conf",
                 "usr/share/alsa/ucm2/mt8189_rt5650/HiFi.conf",
+                "usr/local/libexec/cm1406/audio-route",
                 "usr/local/libexec/cm1406/bootcheck"):
         need(os.path.lexists(os.path.join(root, rel)), f"service/fichier absent : {rel}")
 

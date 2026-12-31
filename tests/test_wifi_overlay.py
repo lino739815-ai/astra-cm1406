@@ -338,6 +338,30 @@ class TestWifiOverlay(unittest.TestCase):
             hifi = (ROOT / f"hardware/overlay/usr/share/alsa/ucm2/{sub}/HiFi.conf").read_text()
             self.assertNotIn("EDIDFile", hifi)
 
+    def test_terrain29_audio_pro_audio_route_ucm(self):
+        # Terrain 29 : l'ACP n'expose que off/pro-audio (EnumProfile
+        # constate sur l'appareil, auto-profile=true sans effet) -> meme
+        # methode que le port Arch du meme appareil : pro-audio force,
+        # priorites sur haut-parleur/micro interne, routage UCM a la main
+        # par un service astra (alsaucm hors session PipeWire).
+        conf = (ROOT / "hardware/overlay/etc/wireplumber/wireplumber.conf.d/"
+                "51-cm1406-audio.conf").read_text()
+        self.assertIn('device.profile = "pro-audio"', conf)
+        self.assertIn("alsa_output.platform-soc_sound.pro-output-0", conf)
+        self.assertIn("alsa_input.platform-soc_sound.pro-input-2", conf)
+        self.assertIn("priority.session = 2000", conf)
+        route = ROOT / "hardware/overlay/usr/local/libexec/cm1406/audio-route"
+        self.assertTrue(route.exists())
+        self.assertTrue(route.stat().st_mode & 0o111)
+        text = route.read_text()
+        for needle in ("alsaucm", "mt8189_rt5650", "Speaker Playback Volume",
+                       "set _enadev Speaker"):
+            self.assertIn(needle, text)
+        svc = (ROOT / "hardware/overlay/System/Library/Astra/services/"
+               "cm1406-audio.service")
+        self.assertTrue(svc.exists())
+        self.assertIn("audio-route", svc.read_text())
+
     def test_terrain23_backend_stderr_nm(self):
         # NM 1.52 sur l'appareil : no-syslog=true seul sans effet
         # constate (network.log toujours a 0 octet) -> backend=stderr.
