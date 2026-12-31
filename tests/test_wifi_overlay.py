@@ -254,6 +254,17 @@ class TestWifiOverlay(unittest.TestCase):
         builder = (ROOT / "tools/make-rootfs.py").read_text()
         self.assertIn("embed_extras", builder)
 
+    def test_terrain18_tarball_dans_les_files(self):
+        # Le tarball rootfs ne peut pas etre committe (GitHub > 100 Mio) :
+        # l'installateur le telecharge dans le dossier du depot, ou il
+        # est retrouve tel quel ensuite (terrain 17) ; .gitignore le
+        # protege des commits accidentels.
+        inst = (ROOT / "install/install-usb.sh").read_text()
+        self.assertIn('[[ -w "$REPO_ROOT" ]]', inst)
+        self.assertIn('ROOTFS_FILE="$REPO_ROOT/$ROOTFS_NAME"', inst)
+        ignore = (ROOT / ".gitignore").read_text()
+        self.assertIn("*.tar.gz", ignore)
+
 
 if __name__ == "__main__":
     unittest.main()

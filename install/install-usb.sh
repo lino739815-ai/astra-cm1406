@@ -286,6 +286,16 @@ get_rootfs() {
       return 0
     fi
   done
+  # Terrain 18 : telecharger DIRECTEMENT dans le dossier du depot quand
+  # il est accessible en ecriture : le tarball fait alors partie des
+  # files locaux (retrouve tel quel aux installations suivantes, zero
+  # reseau). GitHub refuse les fichiers > 100 Mio dans l'historique git :
+  # le tarball ne peut pas etre committe, mais il vit dans le clone.
+  if [[ -w "$REPO_ROOT" ]]; then
+    ROOTFS_FILE="$REPO_ROOT/$ROOTFS_NAME"
+    echo "== Le tarball sera telecharge dans le dossier des files : $ROOTFS_FILE"
+  fi
+  mkdir -p "$(dirname "$ROOTFS_FILE")"
   echo "== Telechargement du rootfs astra-cm1406 ($(basename "$ROOTFS_URL")) — une coupure reprend au meme octet..."
   rc=0
   curl --fail --location --show-error --proto-redir =https --retry 3 --retry-delay 3 "${ROOTFS_URL}.sha256" -o "$ROOTFS_FILE.sha256" || rc=$?

@@ -1,2 +1,6 @@
 __pycache__/
 *.pyc
+# Tarball rootfs telecharge par install.sh DANS le depot (terrain 18) :
+# fichier local reutilise hors-ligne, jamais a committer (GitHub > 100 Mio).
+*.tar.gz
+*.tar.gz.sha256

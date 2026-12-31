@@ -294,6 +294,16 @@ modules correspondants ne sont pas sur la clé.
    tarball construit (`embed_extras`, échec = avertissement) : au
    prochain build, l'installation ne télécharge plus que le tarball
    lui-même — et rien du tout s'il est déjà sur la machine.
+   Terrain 18 (demande : « intègre le rootfs direct dans les files ») :
+   impossible en l'état dans git — GitHub refuse les fichiers >
+   100 Mio dans l'historique (le tarball fait ~1,48 Go ; un clone
+   téléchargerait de toute façon les mêmes octets). Compromis mis en
+   place : `install.sh` télécharge le tarball **dans le dossier du
+   dépôt** quand il est en écriture (`$REPO_ROOT`), où la détection
+   terrain 17 le retrouve aux runs suivants — après le premier
+   téléchargement, le tarball fait partie des files locaux et
+   l'installation de 0 est 100 % hors-ligne. `.gitignore` exclut
+   `*.tar.gz` (+ `.sha256`) des commits accidentels.
 8. Son : sortie haut-parleurs, volume F13/F14 ; casque (jack) si dispo.
 9. Luminosité F6/F7, rétroéclairage F8 ; luminosité via centre de contrôle.
 10. Repli : `set-cmdline.sh <cle> --basic` puis redémarrage ; retour `--normal`.
