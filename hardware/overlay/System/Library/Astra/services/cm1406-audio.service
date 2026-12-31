@@ -1,0 +1,5 @@
+[Service]
+Description=CM1406 routage audio interne (UCM HiFi applique hors ACP, terrain 29)
+Type=oneshot
+Late=35
+Exec=/usr/local/libexec/cm1406/audio-route

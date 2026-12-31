@@ -86,8 +86,12 @@ pour le Mali-G57 :
 La carte est `mt8189_rt5650` (codec RT5650 sur SoC MT8189). Debian apporte
 PipeWire/WirePlumber/ALSA ; l'overlay ajoute le profil UCM `mt8189_rt5650`
 et les règles WirePlumber (48 kHz S16LE forcé) repris du port Arch, où ils
-ont été établis sur l'appareil. Reste à confirmer sous Astra (sélection de
-profil par WirePlumber, jack casque/micro).
+ont été établis sur l'appareil. Terrain 29 : l'ACP ne propose jamais le
+profil HiFi/UCM sur cette carte (`EnumProfile` = `off`/`pro-audio`
+seulement, même avec `auto-profile=true`) — comme le port Arch, on force
+`pro-audio` et le routage UCM est appliqué à la main au démarrage
+(`cm1406-audio`). Reste à valider sur l'appareil (sortie haut-parleur,
+bascule jack casque/micro automatique non portée).
 
 ## Mises à jour — le piège
 
