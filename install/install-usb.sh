@@ -520,8 +520,36 @@ else
   echo "[!] hardware/overlay absent du clone : overlay du tarball rootfs conserve tel quel." >&2
 fi
 
+# Terrain 16 (demande utilisateur) : l'installation DE 0 masque la carte
+# Wi-Fi par defaut (meme traitement que scripts/terminal-mode.sh) :
+# l'assistant ne voit aucune carte, ne bloque plus sur la connexion,
+# et le terminal est accessible des le 1er demarrage. Annulation :
+# scripts/fix-wifi.sh. Opt-out pour retrouver l'installation classique :
+# CM1406_UNMASK_WIFI=1 avant de lancer install.sh.
+MASK_WIFI=0
+if (( DRY_RUN )); then
+  echo "== [dry-run] carte Wi-Fi serait masquee (blacklist mt7925e, pas de supplicant)."
+elif [[ "${CM1406_UNMASK_WIFI:-0}" == "1" ]]; then
+  echo "== CM1406_UNMASK_WIFI=1 : carte Wi-Fi NON masquee (installation classique)."
+else
+  MASK_WIFI=1
+  rm -f "$MNT/System/Library/Astra/services/wpa-supplicant.service"
+  mkdir -p "$MNT/etc/modprobe.d" "$MNT/etc/NetworkManager/conf.d"
+  printf '%s\n' "# Mode terminal (terrain 16) : carte Wi-Fi masquee des l'installation de 0." \
+    "# Supprimee automatiquement par fix-wifi.sh." "blacklist mt7925e" \
+    > "$MNT/etc/modprobe.d/blacklist-cm1406.conf"
+  [[ -f "$MNT/etc/modules-load.d/astra-cm1406.conf" ]] \
+    && sed -i '/^mt7925e$/d' "$MNT/etc/modules-load.d/astra-cm1406.conf" || true
+  printf '%s\n' "# Mode terminal (terrain 16) : Wi-Fi non gere par NetworkManager." \
+    "[keyfile]" "unmanaged-devices=interface-name:wlan*,interface-name:wl*" \
+    > "$MNT/etc/NetworkManager/conf.d/zz-cm1406-terminal.conf"
+  echo "== Carte Wi-Fi MASQUEE pour le 1er demarrage (terminal accessible ; fix-wifi.sh pour demasquer)."
+fi
+
 if (( DRY_RUN )); then
   echo "== [dry-run] iw serait recupere si absent du rootfs."
+elif (( MASK_WIFI )); then
+  echo "== iw non provisionne (carte masquee au 1er demarrage)."
 else
   provision_iw "$MNT"
 fi

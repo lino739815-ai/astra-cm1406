@@ -271,6 +271,16 @@ modules correspondants ne sont pas sur la clé.
    carte et laisse passer jusqu'au bureau/terminal. `fix-wifi.sh`
    démantèle ces trois traces (et réinstalle modules/service) pour
    l'annulation complète en une commande.
+   Terrain 16 (demande utilisateur : « on fait tout de 0 à chaque fois,
+   mets le truc dans l'installation de 0, tout sur main ») :
+   `install/install-usb.sh` applique le même masquage dès
+   l'installation neuve (après l'overlay du dépôt) : pas de service
+   supplicant, `blacklist mt7925e`, `mt7925e` retiré des modules-load,
+   `unmanaged-devices` NM — et pas de téléchargement de `iw` (inutile,
+   carte masquée). Opt-out : `CM1406_UNMASK_WIFI=1` avant `install.sh`.
+   Annulation inchangée : `scripts/fix-wifi.sh` depuis ChromeOS.
+   `scripts/check-usb.sh` signale « mode terminal ACTIF » au lieu de
+   s'alarmer des absences voulues.
 8. Son : sortie haut-parleurs, volume F13/F14 ; casque (jack) si dispo.
 9. Luminosité F6/F7, rétroéclairage F8 ; luminosité via centre de contrôle.
 10. Repli : `set-cmdline.sh <cle> --basic` puis redémarrage ; retour `--normal`.

@@ -233,6 +233,17 @@ class TestWifiOverlay(unittest.TestCase):
         self.assertIn("blacklist-cm1406.conf", fix)
         self.assertIn("zz-cm1406-terminal.conf", fix)
 
+    def test_terrain16_install_de_zero_masque_la_carte(self):
+        # Demande utilisateur : l'installation de 0 (script de depart)
+        # masque la carte Wi-Fi par defaut -> assistant non bloquant,
+        # terminal accessible des le 1er demarrage. Tout sur main.
+        inst = (ROOT / "install/install-usb.sh").read_text()
+        for needle in ("blacklist-cm1406.conf", "CM1406_UNMASK_WIFI",
+                       "zz-cm1406-terminal.conf", "wpa-supplicant.service"):
+            self.assertIn(needle, inst)
+        chk = (ROOT / "scripts/check-usb.sh").read_text()
+        self.assertIn("mode terminal ACTIF", chk)
+
 
 if __name__ == "__main__":
     unittest.main()
