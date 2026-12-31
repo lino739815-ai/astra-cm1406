@@ -132,6 +132,9 @@ if [[ -x "$R/usr/sbin/iw" ]]; then
 else
   problem "outil iw ABSENT du rootfs — sudo bash scripts/fix-wifi.sh (release tools)"
 fi
+if [[ -f "$R/etc/modprobe.d/blacklist-cm1406.conf" ]]; then
+  ok "mode terminal ACTIF : carte Wi-Fi masquee (install de 0 ou terminal-mode.sh) — pas de scan voulu, terminal accessible ; sudo bash scripts/fix-wifi.sh pour demasquer"
+fi
 if [[ -f "$R/System/Library/Astra/services/wpa-supplicant.service" ]]; then
   ok "service wpa-supplicant present (sans lui NM ne peut pas scanner)"
 else
