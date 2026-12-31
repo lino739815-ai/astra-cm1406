@@ -44,6 +44,12 @@ echo "--- erreurs d'association recentes (journal NM)"
 grep -iE 'assoc|auth|deauth|4way|handshake|MIC|disconnect|fail' /var/log/astra/network.log /var/log/astra/wpa-supplicant.log 2>/dev/null | tail -n 20 || true
 echo "--- profils Wi-Fi enregistres (keyfiles NM)"
 ls /etc/NetworkManager/system-connections/ 2>/dev/null || echo "(aucun)"
+echo "--- profils Wi-Fi : proprietes sensibles (bande/pmf/mac, jamais le mot de passe)"
+for kc in /etc/NetworkManager/system-connections/*.nmconnection; do
+  [[ -e "$kc" ]] || continue
+  echo "profil $(basename "$kc") :"
+  grep -E '^(id|band|bssid|mac-address|cloned-mac-address|pmf|mlo|fils|powersave|mode)=' "$kc" 2>/dev/null | sed 's/^/  /' || true
+done
 echo "--- domaine reglementaire"
 command -v iw >/dev/null 2>&1 && iw reg get 2>/dev/null | sed -n '1,3p' || echo "(iw absent : pays fixe par wpa_supplicant au demarrage)"
 grep '^country=' /etc/wpa_supplicant/wpa_supplicant.conf 2>/dev/null || echo "(country absent de wpa_supplicant.conf)"
