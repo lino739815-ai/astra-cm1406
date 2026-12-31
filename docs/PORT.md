@@ -90,8 +90,10 @@ ont été établis sur l'appareil. Terrain 29 : l'ACP ne propose jamais le
 profil HiFi/UCM sur cette carte (`EnumProfile` = `off`/`pro-audio`
 seulement, même avec `auto-profile=true`) — comme le port Arch, on force
 `pro-audio` et le routage UCM est appliqué à la main au démarrage
-(`cm1406-audio`). Reste à valider sur l'appareil (sortie haut-parleur,
-bascule jack casque/micro automatique non portée).
+(`cm1406-audio`). Terrain 30 : la méthode complète du port Arch est
+portée (profil de session, volumes, bascule jack — voir ci-dessous).
+Reste à valider sur l'appareil (sortie haut-parleur, jack, droits
+evdev de l'utilisateur Astra).
 
 ## Mises à jour — le piège
 
@@ -415,6 +417,44 @@ modules correspondants ne sont pas sur la clé.
    appliqué). Correctif : lignes `EDIDFile` retirées des deux
    copies (les périphériques HDMI restent définis, sans détection
    EDID).
+   Terrain 29 (suite audio : le profil HiFi n'existe pas côté ACP) :
+   après le correctif EDID, l'UCM se charge (`alsaucm` sans erreur) mais
+   PipeWire n'expose toujours que `off`/`pro-audio`, même avec
+   `api.acp.auto-profile=true` bien posé par règles (propriétés
+   vérifiées à `"true"` sur le périphérique 48) — l'ACP de SPA ne
+   reconstruit aucun profil UCM pour cette carte. C'est exactement le
+   constat du port ArchLinuxARM du même appareil, dont la voie éprouvée
+   est reprise : profil `pro-audio` forcé par règle WirePlumber
+   (`device.profile`), un noeud par PCM avec priorités de session
+   (haut-parleur `pro-output-0` et micro interne `pro-input-2` par
+   défaut), et routage du codec fait à la main hors ACP par le service
+   astra `cm1406-audio` (`audio-route` : `alsaucm` verrou HiFi +
+   haut-parleur/micros, gain matériel `Speaker Playback Volume` borné
+   à 22 — le DSP ChromeOS n'est pas reproduit). Forcer `pro-audio` à la
+   main avait déjà prouvé sur l'appareil que les noeuds PCM sortent du
+   matériel.
+   Terrain 30 (alignement sur le projet Arch de référence) : étude
+   détaillée de `tarkin-audio` du port Arch — unité systemd --user qui
+   attend PipeWire, force `pro-audio` via `pactl set-card-profile`,
+   route l'UCM à la main, borne le gain matériel à 22, met les volumes
+   à 60 %/40 % au premier démarrage puis les mémorise, désigne les
+   défauts (sans jamais déplacer une sortie/micro Bluetooth), et
+   suit le jack casque/micro en evdev (`SW_HEADPHONE_INSERT`/
+   `SW_MICROPHONE_INSERT` sur le périphérique nommé par l'UCM).
+   Adaptation Astra : pas de manager systemd --user (astrad lance
+   dbus/pipewire/wireplumber directement comme processus de
+   l'utilisateur) — le nouveau service root `cm1406-audio-session`
+   attend le socket de session `/run/user/<uid>/pipewire-0` (uid >=
+   1000) et lance `audio-profile` dans le contexte de cet utilisateur
+   (`setpriv --init-groups`, `XDG_RUNTIME_DIR`, bus de session),
+   sauvegarde les volumes à la fermeture et relance le profil s'il
+   meurt. `audio-jack` (python3, présent dans l'image Astra) lit
+   l'état du jack ; sans droit evdev sur le compte, dégradation
+   propre : routage haut-parleur unique, pas de bascule. Le service
+   root `cm1406-audio` du terrain 29 reste pour la phase pré-session
+   (assistant de première installation). Réglages :
+   `/etc/cm1406/audio.conf`. Validation terrain en attente (son,
+   branchement casque, micro interne).
    Terrain 26 (retour terrain : CLI OK, GUI KO) : `nmcli dev wifi
    connect` active la connexion, mais depuis les Paramètres/
    l'assistant, la connexion échoue toujours. Hypothèse directrice :

@@ -1,0 +1,116 @@
+#!/bin/bash
+# CM1406 : supervision de la session audio utilisateur (terrain 30).
+#
+# Le port Arch fait tourner son service audio en unite systemd --user.
+# Astra n'a pas de manager systemd --user : astrad lance directement
+# dbus-daemon, pipewire, wireplumber et pipewire-pulse comme processus
+# de l'utilisateur de la session (astrad/src/session.rs). Ce service
+# root attend donc la session (socket /run/user/<uid>/pipewire-0 pour un
+# uid >= 1000), puis lance audio-profile dans le contexte exact de
+# cet utilisateur (setpriv, groupes du compte : audio, input...,
+# XDG_RUNTIME_DIR et bus de session), lui sauvegarde ses volumes quand
+# la session se ferme, et le relance s'il meurt ou si l'utilisateur change.
+set -u
+
+LOG=/var/log/astra/cm1406-audio.log
+PROFILE=/usr/local/libexec/cm1406/audio-profile
+mkdir -p "$(dirname "$LOG")" 2>/dev/null || true
+
+log() { echo "cm1406-audio-session: $*"; }
+
+run_espace() {  # uid -> "nom home rundir" pour la session de cet uid
+  local uid="$1" name home
+  name="$(getent passwd "$uid" 2>/dev/null | cut -d: -f1)"
+  home="$(getent passwd "$uid" 2>/dev/null | cut -d: -f6)"
+  [[ -n "$name" ]] || return 1
+  echo "$name ${home:-/home/$name} /run/user/$uid"
+}
+
+session_user() {  # affiche le 1er uid >= 1000 ayant un socket PipeWire
+  local d uid
+  for d in /run/user/[0-9]*; do
+    [[ -S "$d/pipewire-0" ]] || continue
+    uid="${d##*/}"
+    (( uid >= 1000 )) || continue
+    echo "$uid"
+    return 0
+  done
+  return 1
+}
+
+child_pid=0
+child_uid=""
+child_user=""
+child_home=""
+
+child_alive() {
+  [[ -n "$child_pid" && "$child_pid" != 0 ]] || return 1
+  local st
+  st="$(ps -o stat= -p "$child_pid" 2>/dev/null | tr -d ' ')"
+  [[ -n "$st" && "${st:0:1}" != Z ]]
+}
+
+start_child() {  # uid user home rundir
+  local uid="$1" user="$2" home="$3" run="$4" gid
+  gid="$(id -g "$user" 2>/dev/null || echo "$uid")"
+  setsid setpriv --reuid="$uid" --regid="$gid" --init-groups \
+    env HOME="$home" USER="$user" LOGNAME="$user" \
+        XDG_RUNTIME_DIR="$run" \
+        DBUS_SESSION_BUS_ADDRESS="unix:path=$run/bus" \
+        PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    "$PROFILE" >>"$LOG" 2>&1 &
+  child_pid=$!
+  child_uid="$uid"; child_user="$user"; child_home="$home"
+  log "audio-profile lance pour $user (uid $uid, pid $child_pid)."
+}
+
+stop_child() {
+  [[ -n "$child_pid" && "$child_pid" != 0 ]] || return 0
+  # Volumes sauves tant que la session repond encore (best effort).
+  if [[ -S "/run/user/$child_uid/pipewire-0" ]]; then
+    timeout 10 setpriv --reuid="$child_uid" \
+      --regid="$(id -g "$child_user" 2>/dev/null || echo "$child_uid")" --init-groups \
+      env HOME="$child_home" XDG_RUNTIME_DIR="/run/user/$child_uid" \
+          DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$child_uid/bus" \
+          PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+      "$PROFILE" save >>"$LOG" 2>&1 || true
+  fi
+  kill -TERM -- "-$child_pid" 2>/dev/null || kill -TERM "$child_pid" 2>/dev/null || true
+  wait "$child_pid" 2>/dev/null || true
+  log "audio-profile arrete (uid $child_uid)."
+  child_pid=0; child_uid=""; child_user=""; child_home=""
+}
+
+while true; do
+  uid="$(session_user || true)"
+  if [[ -z "$uid" ]]; then
+    stop_child
+    sleep 5
+    continue
+  fi
+  info="$(run_espace "$uid" || true)"
+  if [[ -z "$info" ]]; then
+    sleep 5
+    continue
+  fi
+  user="${info%% *}"
+  rest="${info#* }"
+  home="${rest%% *}"
+  run="${rest##* }"
+
+  if [[ -n "$child_pid" && "$child_uid" != "$uid" ]]; then
+    stop_child
+  fi
+
+  if [[ -z "$child_pid" ]]; then
+    start_child "$uid" "$user" "$home" "$run"
+  elif ! child_alive; then
+    wait "$child_pid" 2>/dev/null
+    rc=$?
+    log "audio-profile termine (code $rc) pour $user ; relance dans 10 s."
+    child_pid=0; child_uid=""; child_user=""; child_home=""
+    sleep 10
+    continue
+  fi
+  sleep 5
+done

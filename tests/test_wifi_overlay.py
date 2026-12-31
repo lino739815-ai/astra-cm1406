@@ -362,6 +362,36 @@ class TestWifiOverlay(unittest.TestCase):
         self.assertTrue(svc.exists())
         self.assertIn("audio-route", svc.read_text())
 
+    def test_terrain30_audio_session_methode_arch(self):
+        # Terrain 30 : methode du port Arch portee sur Astra. Arch tourne
+        # en unite systemd --user ; Astra n'a pas de manager --user
+        # (astrad lance pipewire/WP directement) -> service root qui
+        # attend la session puis lance le profil dans le contexte de
+        # l'utilisateur (setpriv), volumes memorises, bascule jack evdev.
+        prof = ROOT / "hardware/overlay/usr/local/libexec/cm1406/audio-profile"
+        jack = ROOT / "hardware/overlay/usr/local/libexec/cm1406/audio-jack"
+        sess = ROOT / "hardware/overlay/usr/local/libexec/cm1406/audio-session"
+        for p in (prof, jack, sess):
+            self.assertTrue(p.exists(), msg=str(p))
+            self.assertTrue(p.stat().st_mode & 0o111, msg=str(p))
+        ptext = prof.read_text()
+        for needle in ('CM1406_AUDIO_PROFILE=pro-audio',
+                       'pactl set-card-profile "$PW_CARD" pro-audio',
+                       "restore_volume", "--watch", "bluez_output"):
+            self.assertIn(needle, ptext)
+        self.assertIn("SW_HEADPHONE_INSERT", jack.read_text())
+        stext = sess.read_text()
+        for needle in ("pipewire-0", "setpriv", "--init-groups", "audio-profile"):
+            self.assertIn(needle, stext)
+        svc = (ROOT / "hardware/overlay/System/Library/Astra/services/"
+               "cm1406-audio-session.service")
+        self.assertTrue(svc.exists())
+        self.assertIn("audio-session", svc.read_text())
+        self.assertIn("Restart=always", svc.read_text())
+        conf = (ROOT / "hardware/overlay/etc/cm1406/audio.conf").read_text()
+        self.assertIn("CM1406_AUDIO_PROFILE=pro-audio", conf)
+        self.assertIn("CM1406_JACK_SWITCH=1", conf)
+
     def test_terrain23_backend_stderr_nm(self):
         # NM 1.52 sur l'appareil : no-syslog=true seul sans effet
         # constate (network.log toujours a 0 octet) -> backend=stderr.
