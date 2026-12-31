@@ -102,6 +102,36 @@ class TestMakeRootfs(unittest.TestCase):
         self.assertTrue(infos["./etc/resolv.conf"].issym(), "resolv.conf doit etre un lien NM")
         self.assertTrue(infos["./usr/local/libexec/cm1406/bootcheck"].mode & 0o111)
 
+    def test_embed_extras_integre_iw_et_firmwares(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("make_rootfs", BUILDER)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+            for name, data in (("usr/sbin/iw", b"IW"),
+                               ("usr/lib/aarch64-linux-gnu/libnl-genl-3.so.200", b"L1"),
+                               ("usr/lib/aarch64-linux-gnu/libnl-3.so.200", b"L2")):
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                tf.addfile(info, io.BytesIO(data))
+        tools_tar = buf.getvalue()
+
+        def fake_fetch(url):
+            if "astra-cm1406-tools" in url:
+                return tools_tar
+            return b"BLOB:" + url.encode()
+
+        root = tempfile.mkdtemp()
+        self.addCleanup(lambda: shutil.rmtree(root, ignore_errors=True))
+        mod.embed_extras(root, "0.1.0", fetch=fake_fetch)
+        with open(os.path.join(root, "usr", "sbin", "iw"), "rb") as f:
+            self.assertEqual(f.read(), b"IW")
+        for sub in ("updates", ""):
+            blob = os.path.join(root, "usr/lib/firmware", sub,
+                                "mediatek/mt7925/WIFI_RAM_CODE_MT7925_1_1.bin")
+            self.assertTrue(os.path.exists(blob), blob)
+
     def test_human_user_rejected(self):
         shutil.rmtree(self.fixture, ignore_errors=True)
         make_fixture(self.fixture, human=True)

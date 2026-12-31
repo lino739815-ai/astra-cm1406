@@ -223,6 +223,15 @@ ROOTFS_FILE=""
 
 sha256_of() { sha256sum "$1" | awk '{ print $1 }'; }
 
+# Terrain 17 : comparaison robuste fichier/somme (le .sha256 ne contient
+# que le nom de base : `sha256sum -c` echouerait hors du dossier du fichier).
+sha_matches_sumfile() { # fichier
+  local f="$1" want
+  [[ -s "$f" && -s "${f}.sha256" ]] || return 1
+  want="$(awk 'NR == 1 { print tolower($1) }' "${f}.sha256")"
+  [[ -n "$want" && "$want" == "$(sha256_of "$f")" ]]
+}
+
 verify_rootfs_file() {
   local f="$1" sumfile="${1}.sha256" want got
   ROOTFS_SHA256="$(sha256_of "$f")"
@@ -242,7 +251,7 @@ verify_rootfs_file() {
 }
 
 get_rootfs() {
-  local try before after rc
+  local attempt stalled before after rc want cand
   if [[ -n "$ROOTFS_SOURCE" && "$ROOTFS_SOURCE" != http* ]]; then
     [[ -f "$ROOTFS_SOURCE" ]] || die "Archive rootfs introuvable : $ROOTFS_SOURCE"
     ROOTFS_FILE="$ROOTFS_SOURCE"; ROOTFS_NAME="$(basename "$ROOTFS_SOURCE")"
@@ -260,19 +269,38 @@ get_rootfs() {
     return 0
   fi
   mkdir -p "$DL_DIR"
-  if [[ -s "$ROOTFS_FILE" && -s "$ROOTFS_FILE.sha256" ]] && sha256sum -c "$ROOTFS_FILE.sha256" >/dev/null 2>&1; then
+  if [[ -s "$ROOTFS_FILE" ]] && sha_matches_sumfile "$ROOTFS_FILE"; then
     echo "== Rootfs deja telecharge et verifie : $ROOTFS_FILE"
     ROOTFS_SHA256="$(sha256_of "$ROOTFS_FILE")"
     return 0
   fi
+  # Terrain 17 : tarball deja present sur la machine (depot, dossier
+  # courant, Telechargements ChromeOS) => ZERO telechargement.
+  for cand in "$REPO_ROOT/$ROOTFS_NAME" "$PWD/$ROOTFS_NAME" \
+              "/home/chronos/user/Downloads/$ROOTFS_NAME" "$HOME/Downloads/$ROOTFS_NAME"; do
+    if [[ -s "$cand" ]] && sha_matches_sumfile "$cand"; then
+      echo "== Rootfs local trouve et verifie (aucun telechargement) : $cand"
+      ROOTFS_FILE="$cand"
+      ROOTFS_SHA256="$(sha256_of "$cand")"
+      state_set ROOTFS_SHA256 "$ROOTFS_SHA256"
+      return 0
+    fi
+  done
   echo "== Telechargement du rootfs astra-cm1406 ($(basename "$ROOTFS_URL")) — une coupure reprend au meme octet..."
   rc=0
-  curl --fail --location --show-error --proto-redir =https "${ROOTFS_URL}.sha256" -o "$ROOTFS_FILE.sha256" || rc=$?
+  curl --fail --location --show-error --proto-redir =https --retry 3 --retry-delay 3 "${ROOTFS_URL}.sha256" -o "$ROOTFS_FILE.sha256" || rc=$?
   if (( rc == 22 )); then
     die "Le serveur repond 404 pour $ROOTFS_URL : la release rootfs-v${PORT_VERSION} n'existe pas encore (le workflow build-rootfs n'a pas publie de rootfs pour cette version), ou l'URL est fausse. Solutions : lancer le workflow build-rootfs du depot (tag rootfs-v${PORT_VERSION}), ou telecharger le .tar.gz + .sha256 et relancer avec : sudo bash install.sh --rootfs ~/MyFiles/Downloads/<archive>.tar.gz"
   fi
-  (( rc == 0 )) || die "Impossible de recuperer ${ROOTFS_URL}.sha256 (curl $rc, reseau ?). Lancez sans --resume pour reessayer."
-  for try in 1 2 3 4; do
+  (( rc == 0 )) || die "Impossible de recuperer ${ROOTFS_URL}.sha256 (curl $rc, reseau ?). Relancez la meme commande : la reprise est automatique."
+  # Terrain 17 : boucle de reprise AUTOMATIQUE jusqu'a completion (une
+  # mauvaise connexion ne demande plus de relances manuelles ; le
+  # fichier partiel est conserve dans $DL_DIR entre les tentatives et
+  # entre les executions). Abandon seulement si plus aucun progres.
+  want="$(awk 'NR == 1 { print tolower($1) }' "$ROOTFS_FILE.sha256")"
+  attempt=0; stalled=0
+  while true; do
+    attempt=$((attempt + 1))
     before="$(stat -c %s "$ROOTFS_FILE" 2>/dev/null || echo 0)"
     rc=0
     if (( before > 0 )); then
@@ -280,11 +308,23 @@ get_rootfs() {
     else
       curl --fail --location --show-error --proto-redir =https "$ROOTFS_URL" -o "$ROOTFS_FILE" || rc=$?
     fi
-    (( rc == 0 )) && break
+    if [[ "$(sha256_of "$ROOTFS_FILE" 2>/dev/null)" == "$want" ]]; then
+      echo "== Telechargement termine et verifie (tentative $attempt) : $ROOTFS_FILE"
+      break
+    fi
     after="$(stat -c %s "$ROOTFS_FILE" 2>/dev/null || echo 0)"
-    (( after > before )) || die "Telechargement interrompu (curl $rc) et aucun progres. Relancez la meme commande."
+    if (( after > before )); then
+      stalled=0
+      echo "   progression conservee : $after octets — reprise automatique (tentative $attempt)..."
+    else
+      stalled=$((stalled + 1))
+      echo "   tentative $attempt sans progres (curl $rc) — nouvel essai..." >&2
+    fi
+    (( stalled >= 5 )) && die "Telechargement bloque apres $attempt tentatives ($after octets conserves dans $ROOTFS_FILE). Verifiez la connexion puis relancez la meme commande : la reprise repartira du meme octet."
+    (( attempt >= 60 )) && die "Telechargement incomplet apres 60 tentatives ($after octets conserves dans $ROOTFS_FILE). Relancez la meme commande pour continuer la reprise."
+    sleep 3
   done
-  verify_rootfs_file "$ROOTFS_FILE"
+  ROOTFS_SHA256="$want"
   state_set ROOTFS_SHA256 "$ROOTFS_SHA256"
 }
 get_rootfs

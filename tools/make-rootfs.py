@@ -21,6 +21,7 @@ Le resultat est verifie (astra-init en PID 1, binaire ARM64, services)
 avant empaquetage en .tar.gz deterministe + fichier .sha256.
 """
 import argparse
+import io
 import os
 import re
 import shutil
@@ -30,6 +31,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import urllib.request
 
 SECTOR = 2048
 
@@ -386,6 +388,74 @@ def verify_root(root):
     return errors, warns
 
 
+# --------------------------------------------------------------------------
+# Fichiers integres au tarball (terrain 17 : installation sans reseau)
+# --------------------------------------------------------------------------
+FW_BASE = ("https://git.kernel.org/pub/scm/linux/kernel/git/firmware/"
+           "linux-firmware.git/plain/mediatek/mt7925")
+FW_BLOBS = ("WIFI_MT7925_PATCH_MCU_1_1_hdr.bin", "WIFI_RAM_CODE_MT7925_1_1.bin",
+            "BT_RAM_CODE_MT7925_1_1_hdr.bin")
+TOOLS_URL = ("https://github.com/lino739815-ai/astra-cm1406/releases/download/"
+             "tools-v{version}/astra-cm1406-tools-{version}.tar.gz")
+
+
+def _fetch(url, timeout=60):
+    with urllib.request.urlopen(url, timeout=timeout) as r:
+        return r.read()
+
+
+def embed_extras(root, version, fetch=None):
+    """Integre iw (+libnl) et les blobs MT7925 dans le rootfs construit.
+
+    Terrain 17 : ces fichiers etaient recuperes a l'installation
+    (provision_iw / ensure_mt7925_firmware), ce qui allongeait chaque
+    installation de 0 sur mauvaise connexion. Desormais le tarball les
+    contient deja : l'installateur ne telecharge (quasiment) plus que
+    le tarball lui-meme (reprenable). Echec ici = avertissement
+    seulement, les replis cote installateur existent toujours.
+    Desactivable : ASTRA_EMBED_EXTRAS=0. `fetch(url) -> bytes`
+    injectable pour les tests.
+    """
+    if fetch is None and os.environ.get("ASTRA_EMBED_EXTRAS", "1") == "0":
+        log("== embed_extras desactive (ASTRA_EMBED_EXTRAS=0)")
+        return
+    fetch = fetch or _fetch
+    # Firmwares MT7925 aux deux emplacements listes par l'installateur.
+    for blob in FW_BLOBS:
+        try:
+            data = fetch(f"{FW_BASE}/{blob}")
+        except Exception as e:  # pas de reseau : repli installateur
+            log(f"   [warn] firmware {blob} non telecharge ({e}) : repli installateur")
+            continue
+        for sub in ("usr/lib/firmware/updates/mediatek/mt7925",
+                    "usr/lib/firmware/mediatek/mt7925"):
+            dest = os.path.join(root, sub, blob)
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            with open(dest, "wb") as f:
+                f.write(data)
+    # Outil iw absent de l'ISO Astra (release tools-<version>).
+    try:
+        data = fetch(TOOLS_URL.format(version=version))
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tf:
+            for raw_name in tf.getnames():
+                name = raw_name[2:] if raw_name.startswith("./") else raw_name
+                if name != "usr/sbin/iw" and not name.startswith(
+                        "usr/lib/aarch64-linux-gnu/libnl"):
+                    continue
+                member = tf.extractfile(raw_name)
+                if member is None:
+                    continue
+                dest = os.path.join(root, name)
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                with open(dest, "wb") as f:
+                    f.write(member.read())
+                if name == "usr/sbin/iw":
+                    os.chmod(dest, 0o755)
+        log("== iw + libnl integres au rootfs (aucun telechargement a l'install)")
+    except Exception as e:
+        log(f"   [warn] outils iw non integres ({e}) : repli provision_iw a l'install")
+
+
 def transform_root(root, overlay, version):
     log("== Transformation du rootfs pour CM1406...")
     strip_debian_kernel(root)
@@ -476,6 +546,7 @@ def main(argv=None):
 
         log(f"   astraOS upstream detecte : version {upstream_version(root)}")
         transform_root(root, args.overlay, version)
+        embed_extras(root, version)
         out_abs = os.path.abspath(args.out)
         os.makedirs(os.path.dirname(out_abs), exist_ok=True)
         pack_rootfs(root, out_abs)
