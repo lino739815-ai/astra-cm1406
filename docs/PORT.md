@@ -323,6 +323,15 @@ modules correspondants ne sont pas sur la clé.
    commandes de démasquage ; `bootcheck` journalise l'état masqué.
    Le reste du terrain est sain : carte PCI `14c3:7925`, firmwares et
    regulatory.db présents, BT fonctionnel, internet via `usb0`.
+   Terrain 21 (logs suivants) : le copier-coller du bloc de
+   démasquage a été avalé par le prompt de `sudo -i` (blacklist
+   toujours présente, pilote jamais chargé) — procédure clarifiée
+   (`sudo -i` **seul** d'abord). Découverte au passage :
+   `/etc/modprobe.d/astra-wifi.conf` upstream existe sur l'appareil ;
+   `wifi-diag` l'affiche désormais dans sa section modprobe. Le
+   module `mt7925e.ko.gz` est bien présent dans les modules du noyau
+   6.6.141, et le BT du même chip charge son firmware
+   (`btmtk_setup_firmware_79xx`) : le chemin PCIe/firmware est sain.
 8. Son : sortie haut-parleurs, volume F13/F14 ; casque (jack) si dispo.
 9. Luminosité F6/F7, rétroéclairage F8 ; luminosité via centre de contrôle.
 10. Repli : `set-cmdline.sh <cle> --basic` puis redémarrage ; retour `--normal`.

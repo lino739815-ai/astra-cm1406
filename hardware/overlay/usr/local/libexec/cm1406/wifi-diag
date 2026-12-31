@@ -32,6 +32,8 @@ if [[ -f /etc/modprobe.d/blacklist-cm1406.conf ]]; then
 else
   echo "pas de blacklist mt7925e : carte non masquee par ce mecanisme"
 fi
+echo "--- modprobe.d upstream Astra (astra-wifi.conf, s'il existe)"
+grep -H . /etc/modprobe.d/astra-wifi.conf 2>/dev/null || echo "(absent)"
 echo "--- MAC randomisee au scan (conf NM)"
 grep -rh '^wifi.scan-rand-mac-address' /etc/NetworkManager/conf.d/ 2>/dev/null || echo "(defaut NM)"
 echo "--- journal NetworkManager (scan/supplicant/erreurs)"
