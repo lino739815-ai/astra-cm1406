@@ -492,6 +492,19 @@ modules correspondants ne sont pas sur la clé.
    a echoue en ecriture sur la cle (curl 23) pendant le diagnostic —
    a surveiller (`df -h /`) ; les scripts recopies sont a verifier
    par un `grep` apres transfert.
+   Terrain 34 (validation partielle terrain 33, volume) : scripts
+   recopies de facon complete (21 Gio libres, `grep` de controle OK),
+   groupe `input` effectif (`audio-jack --status` en rc=0 via
+   setpriv), profil manuel sans crash et route appliquee — mais le
+   volume ne tient pas : `wait_volume` echoue sur les deux sinks
+   (toujours 0 % apres 15 reapplications pactl). Mecanisme retenu :
+   a la reprise apres suspension, SPA relit le volume du mixer ALSA
+   (0 par defaut ; astra-init ne lance pas alsa-restore, classe dans
+   ses services ignores) et ecrase le volume du noeud. Correctif :
+   `session.suspend-timeout-seconds = 0` sur les noeuds haut-parleur
+   et micro interne (jamais suspendus, volume conserve) ; les autres
+   PCM gardent la suspension par defaut. Validation au reboot :
+   journal du superviseur (terrain 33) + volume a 60 % + son + jack.
    Terrain 26 (retour terrain : CLI OK, GUI KO) : `nmcli dev wifi
    connect` active la connexion, mais depuis les Paramètres/
    l'assistant, la connexion échoue toujours. Hypothèse directrice :
