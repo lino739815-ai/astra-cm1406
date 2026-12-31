@@ -285,6 +285,11 @@ class TestWifiOverlay(unittest.TestCase):
         boot = (ROOT / "hardware/overlay/usr/local/libexec/cm1406/bootcheck").read_text()
         self.assertIn("MODE TERMINAL", boot)
 
+    def test_terrain21_diag_montre_astra_wifi_conf(self):
+        # Fichier upstream decouvert sur l'appareil : le diag le montre.
+        diag = (ROOT / "hardware/overlay/usr/local/libexec/cm1406/wifi-diag").read_text()
+        self.assertIn("astra-wifi.conf", diag)
+
 
 if __name__ == "__main__":
     unittest.main()
