@@ -25,6 +25,13 @@ echo "--- NetworkManager"
 command -v nmcli >/dev/null 2>&1 && { nmcli radio all; nmcli device status; } || echo "(nmcli absent)"
 command -v iw >/dev/null 2>&1 || echo "(iw ABSENT du rootfs : fix-wifi.sh aurait du l'installer — relevez son message [!] dans sa sortie)"
 [[ -n "$WLAN" ]] && nmcli -f GENERAL.DEVICE,GENERAL.TYPE,GENERAL.STATE,GENERAL.CAPABILITIES device show "$WLAN" 2>/dev/null || true
+echo "--- mode terminal (carte masquee volontairement ?)"
+if [[ -f /etc/modprobe.d/blacklist-cm1406.conf ]]; then
+  echo "blacklist mt7925e PRESENTE : carte masquee (installation de 0 / terminal-mode.sh)"
+  grep -H unmanaged-devices /etc/NetworkManager/conf.d/zz-cm1406-terminal.conf 2>/dev/null || true
+else
+  echo "pas de blacklist mt7925e : carte non masquee par ce mecanisme"
+fi
 echo "--- MAC randomisee au scan (conf NM)"
 grep -rh '^wifi.scan-rand-mac-address' /etc/NetworkManager/conf.d/ 2>/dev/null || echo "(defaut NM)"
 echo "--- journal NetworkManager (scan/supplicant/erreurs)"
@@ -83,7 +90,16 @@ for d in /sys/class/rfkill/rfkill*; do
   esac
 done
 if [[ -z "$WLAN" ]]; then
-  echo "AUCUNE interface Wi-Fi : pilote/firmware en cause (voir dmesg ci-dessus), PAS l'antenne."
+  if [[ -f /etc/modprobe.d/blacklist-cm1406.conf ]]; then
+    echo "AUCUNE interface Wi-Fi : MODE TERMINAL actif (blacklist mt7925e, installation de 0)"
+    echo "comportement VOULU, pas une panne. Pour demasquer (root) :"
+    echo "  rm /etc/modprobe.d/blacklist-cm1406.conf /etc/NetworkManager/conf.d/zz-cm1406-terminal.conf"
+    echo "  grep -qx mt7925e /etc/modules-load.d/astra-cm1406.conf || echo mt7925e >> /etc/modules-load.d/astra-cm1406.conf"
+    echo "  modprobe mt7925e   (recreer aussi le service wpa-supplicant s'il est absent)"
+    echo "ou, depuis ChromeOS : sudo bash scripts/fix-wifi.sh (demasquage complet)."
+  else
+    echo "AUCUNE interface Wi-Fi : pilote/firmware en cause (voir dmesg ci-dessus), PAS l'antenne."
+  fi
 elif [[ $blocked -eq 1 ]]; then
   echo "RFKILL encore bloque malgre le service : relancez-le (sudo /usr/local/libexec/cm1406/wifi-unblock), sinon blocage dur de l'EC (redemarrage a froid)."
 elif [[ "$SCAN_N" == "0" ]]; then

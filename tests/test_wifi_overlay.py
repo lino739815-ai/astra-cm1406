@@ -276,6 +276,15 @@ class TestWifiOverlay(unittest.TestCase):
         fix = (ROOT / "scripts/fix-wifi.sh").read_text()
         self.assertGreaterEqual(fix.count("--progress-bar"), 2)
 
+    def test_terrain20_diag_connait_le_mode_terminal(self):
+        # Sur une install de 0 (carte masquee par defaut, terrain 16),
+        # le diag ne doit plus conclure "pilote en cause" a tort.
+        diag = (ROOT / "hardware/overlay/usr/local/libexec/cm1406/wifi-diag").read_text()
+        self.assertIn("MODE TERMINAL actif", diag)
+        self.assertIn("blacklist-cm1406.conf", diag)
+        boot = (ROOT / "hardware/overlay/usr/local/libexec/cm1406/bootcheck").read_text()
+        self.assertIn("MODE TERMINAL", boot)
+
 
 if __name__ == "__main__":
     unittest.main()
