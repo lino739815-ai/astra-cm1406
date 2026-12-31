@@ -29,7 +29,7 @@ Le rootfs pré-construit (`astra-cm1406-rootfs-<version>.tar.gz`) est fabriqué 
 
 ## Installation (depuis ChromeOS, sans SSH)
 
-1. Téléchargez la source de ce dépôt (zip de release ou `rootfs-v…`) **et** le rootfs `astra-cm1406-rootfs-<version>.tar.gz` + son `.sha256` dans **Téléchargements** de ChromeOS.
+1. Téléchargez la source de ce dépôt (zip de release ou `rootfs-v…`) **et** le rootfs `astra-cm1406-rootfs-<version>.tar.gz` + son `.sha256` dans **Téléchargements** de ChromeOS. L'installateur détecte ce fichier local (vérifié par son `.sha256`) et ne télécharge alors **rien** ; sans fichier local, le téléchargement reprend automatiquement après chaque coupure, sans relance manuelle.
 
 2. Ouvrez crosh (`Ctrl+Alt+T`), entrez `shell`, dézippez :
 

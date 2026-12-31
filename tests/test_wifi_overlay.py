@@ -244,6 +244,16 @@ class TestWifiOverlay(unittest.TestCase):
         chk = (ROOT / "scripts/check-usb.sh").read_text()
         self.assertIn("mode terminal ACTIF", chk)
 
+    def test_terrain17_install_optimisee(self):
+        # Install de 0 rapide sur mauvaise connexion : tarball local
+        # detecte sans telechargement + reprise automatique en boucle.
+        inst = (ROOT / "install/install-usb.sh").read_text()
+        for needle in ("sha_matches_sumfile", "/home/chronos/user/Downloads",
+                       "reprise automatique", "stalled"):
+            self.assertIn(needle, inst)
+        builder = (ROOT / "tools/make-rootfs.py").read_text()
+        self.assertIn("embed_extras", builder)
+
 
 if __name__ == "__main__":
     unittest.main()

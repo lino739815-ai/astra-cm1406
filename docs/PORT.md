@@ -281,6 +281,19 @@ modules correspondants ne sont pas sur la clé.
    Annulation inchangée : `scripts/fix-wifi.sh` depuis ChromeOS.
    `scripts/check-usb.sh` signale « mode terminal ACTIF » au lieu de
    s'alarmer des absences voulues.
+   Terrain 17 (installation de 0 optimisée, connexion faible de
+   l'utilisateur) : `get_rootfs()` détecte un tarball local déjà
+   présent (dépôt, dossier courant, Téléchargements ChromeOS, vérifié
+   par le `.sha256` adjacent via comparaison de hash — `sha256sum -c`
+   échouait hors du dossier) → **zéro téléchargement** ; sinon boucle
+   de reprise **automatique** (max 60 tentatives, abandon seulement
+   après 5 échecs sans progrès ; le partiel reste dans
+   `/var/tmp/astra-cm1406-install/download/` entre tentatives et entre
+   exécutions). `tools/make-rootfs.py` intègre désormais `iw`+libnl
+   (release tools) et les 3 blobs MT7925 (linux-firmware) dans le
+   tarball construit (`embed_extras`, échec = avertissement) : au
+   prochain build, l'installation ne télécharge plus que le tarball
+   lui-même — et rien du tout s'il est déjà sur la machine.
 8. Son : sortie haut-parleurs, volume F13/F14 ; casque (jack) si dispo.
 9. Luminosité F6/F7, rétroéclairage F8 ; luminosité via centre de contrôle.
 10. Repli : `set-cmdline.sh <cle> --basic` puis redémarrage ; retour `--normal`.
