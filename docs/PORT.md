@@ -354,6 +354,18 @@ modules correspondants ne sont pas sur la clé.
    suffit au diagnostic d'association (`CTRL-EVENT-ASSOC-REJECT`,
    codes de raison) et il est désormais redémarré avec la nouvelle
    Exec via `Restart=always`.
+   Terrain 24 (suite terrain 23) : testé sur l'appareil,
+   `backend=stderr` **et** `backend=stdout` laissent
+   `network.log` à 0 octet sur NM 1.52 Debian (build journal) —
+   clés conservées dans `zz-cm1406.conf` (inoffensives, utiles sur
+   d'autres builds) mais le journal d'association de référence est
+   `wpa-supplicant.log` (stderr depuis le terrain 22, vérifié :
+   « Successfully initialized wpa_supplicant » après reboot).
+   Probe `mt7925e` propre au dmesg (4,4 s, firmware `____000000`
+   normal) ; aucun événement d'association dans le journal
+   supplicant tant qu'aucune tentative GUI n'a été jouée pendant le
+   suivi — la procédure « tentative d'abord, journal ensuite » est
+   celle à utiliser.
 8. Son : sortie haut-parleurs, volume F13/F14 ; casque (jack) si dispo.
 9. Luminosité F6/F7, rétroéclairage F8 ; luminosité via centre de contrôle.
 10. Repli : `set-cmdline.sh <cle> --basic` puis redémarrage ; retour `--normal`.
