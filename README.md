@@ -29,7 +29,7 @@ Le rootfs pré-construit (`astra-cm1406-rootfs-<version>.tar.gz`) est fabriqué 
 
 ## Installation (depuis ChromeOS, sans SSH)
 
-1. Téléchargez la source de ce dépôt (zip de release ou `rootfs-v…`) **et** le rootfs `astra-cm1406-rootfs-<version>.tar.gz` + son `.sha256` dans **Téléchargements** de ChromeOS. L'installateur détecte ce fichier local (vérifié par son `.sha256`) et ne télécharge alors **rien** ; sans fichier local, il télécharge le tarball **directement dans le dossier du dépôt** (il y reste pour les installations suivantes, hors-ligne) avec reprise automatique après chaque coupure, sans relance manuelle. (Le tarball n'est pas dans le dépôt git lui-même : GitHub refuse les fichiers > 100 Mio dans l'historique.)
+1. Téléchargez la source de ce dépôt (zip de release ou `rootfs-v…`) **et** le rootfs `astra-cm1406-rootfs-<version>.tar.gz` + son `.sha256` dans **Téléchargements** de ChromeOS. L'installateur détecte ce fichier local (vérifié par son `.sha256`) et ne télécharge alors **rien** ; sans fichier local, il télécharge le tarball **directement dans le dossier du dépôt** (il y reste pour les installations suivantes, hors-ligne) avec reprise automatique après chaque coupure, sans relance manuelle. Chaque téléchargement affiche une **barre de progression** en temps réel, et tout le journal de l'installation s'affiche en direct sous tes yeux (il est aussi écrit dans `/var/tmp/astra-cm1406-install.log`, visible en `tail -f` depuis un autre terminal). (Le tarball n'est pas dans le dépôt git lui-même : GitHub refuse les fichiers > 100 Mio dans l'historique.)
 
 2. Ouvrez crosh (`Ctrl+Alt+T`), entrez `shell`, dézippez :
 

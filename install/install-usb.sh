@@ -212,6 +212,7 @@ fi
 if (( ! DRY_RUN )); then
   exec > >(tee -a "$LOG") 2>&1
   echo "[i] $(date -u +%FT%TZ) v$PORT_VERSION $( (( RESUMING )) && echo reprise || echo neuve) sur $DEV — journal : $LOG"
+  echo "[i] Logs en temps reel ci-dessous et dans $LOG (autre terminal : tail -f $LOG) ; barre de progression sur chaque telechargement."
 fi
 RESUMABLE=1
 (( RESUMING )) || state_del STEP_partition STEP_extract STEP_inject STEP_complete STICK_PARTUUID
@@ -298,7 +299,7 @@ get_rootfs() {
   mkdir -p "$(dirname "$ROOTFS_FILE")"
   echo "== Telechargement du rootfs astra-cm1406 ($(basename "$ROOTFS_URL")) — une coupure reprend au meme octet..."
   rc=0
-  curl --fail --location --show-error --proto-redir =https --retry 3 --retry-delay 3 "${ROOTFS_URL}.sha256" -o "$ROOTFS_FILE.sha256" || rc=$?
+  curl --fail --location --show-error --progress-bar --proto-redir =https --retry 3 --retry-delay 3 "${ROOTFS_URL}.sha256" -o "$ROOTFS_FILE.sha256" || rc=$?
   if (( rc == 22 )); then
     die "Le serveur repond 404 pour $ROOTFS_URL : la release rootfs-v${PORT_VERSION} n'existe pas encore (le workflow build-rootfs n'a pas publie de rootfs pour cette version), ou l'URL est fausse. Solutions : lancer le workflow build-rootfs du depot (tag rootfs-v${PORT_VERSION}), ou telecharger le .tar.gz + .sha256 et relancer avec : sudo bash install.sh --rootfs ~/MyFiles/Downloads/<archive>.tar.gz"
   fi
@@ -314,9 +315,9 @@ get_rootfs() {
     before="$(stat -c %s "$ROOTFS_FILE" 2>/dev/null || echo 0)"
     rc=0
     if (( before > 0 )); then
-      curl --fail --location --show-error --proto-redir =https -C - "$ROOTFS_URL" -o "$ROOTFS_FILE" || rc=$?
+      curl --fail --location --show-error --progress-bar --proto-redir =https -C - "$ROOTFS_URL" -o "$ROOTFS_FILE" || rc=$?
     else
-      curl --fail --location --show-error --proto-redir =https "$ROOTFS_URL" -o "$ROOTFS_FILE" || rc=$?
+      curl --fail --location --show-error --progress-bar --proto-redir =https "$ROOTFS_URL" -o "$ROOTFS_FILE" || rc=$?
     fi
     if [[ "$(sha256_of "$ROOTFS_FILE" 2>/dev/null)" == "$want" ]]; then
       echo "== Telechargement termine et verifie (tentative $attempt) : $ROOTFS_FILE"
@@ -472,8 +473,8 @@ ensure_mt7925_firmware() {
   for blob in "${MT7925_FW_BLOBS[@]}"; do
     [[ -s "$fw_dir/$blob" || -s "$mnt/usr/lib/firmware/mediatek/mt7925/$blob" ]] && continue
     echo "   [!] Firmware MT7925 $blob absent du rootfs, telechargement depuis linux-firmware..."
-    if curl --fail --location --show-error --proto-redir =https --max-time 120 \
-         "$MT7925_FW_URL/$blob" -o "$fw_dir/$blob.tmp" 2>/dev/null && [[ -s "$fw_dir/$blob.tmp" ]]; then
+    if curl --fail --location --show-error --progress-bar --proto-redir =https --max-time 120 \
+         "$MT7925_FW_URL/$blob" -o "$fw_dir/$blob.tmp" && [[ -s "$fw_dir/$blob.tmp" ]]; then
       mv -f "$fw_dir/$blob.tmp" "$fw_dir/$blob"
     else
       rm -f "$fw_dir/$blob.tmp"
@@ -501,7 +502,7 @@ provision_iw() { # racine du rootfs assemblee
   fi
   tmp="$(mktemp -d)" || return 0
   echo "   recuperation des outils astra-cm1406 (iw, absent de l'ISO)..."
-  if ! curl --fail -sS --location --max-time 120 "$TOOLS_URL" -o "$tmp/tools.tar.gz" 2>/dev/null; then
+  if ! curl --fail --location --progress-bar --max-time 120 "$TOOLS_URL" -o "$tmp/tools.tar.gz"; then
     echo "   [!] telechargement des outils echoue (reseau ? release tools-v${TOOLS_VERSION} absente ?) : iw non installe, country=FR reste actif." >&2
     rm -rf "$tmp"; return 0
   fi

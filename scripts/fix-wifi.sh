@@ -73,7 +73,7 @@ for blob in "${FW_BLOBS[@]}"; do
     continue
   fi
   echo "   telechargement de $blob ..."
-  if curl --fail --location --show-error --proto-redir =https --max-time 120 \
+  if curl --fail --location --show-error --progress-bar --proto-redir =https --max-time 120 \
        "$FW_URL/$blob" -o "$FW_DIR/$blob.tmp" && [[ -s "$FW_DIR/$blob.tmp" ]]; then
     mv -f "$FW_DIR/$blob.tmp" "$FW_DIR/$blob"
     echo "   [ok] $blob installe"
@@ -98,7 +98,7 @@ provision_iw() { # racine du rootfs assemblee
   fi
   tmp="$(mktemp -d)" || return 0
   echo "   recuperation des outils astra-cm1406 (iw, absent de l'ISO)..."
-  if ! curl --fail -sS --location --max-time 120 "$TOOLS_URL" -o "$tmp/tools.tar.gz" 2>/dev/null; then
+  if ! curl --fail --location --progress-bar --max-time 120 "$TOOLS_URL" -o "$tmp/tools.tar.gz"; then
     echo "   [!] telechargement des outils echoue (reseau ? release tools-v${TOOLS_VERSION} absente ?) : iw non installe, country=FR reste actif." >&2
     rm -rf "$tmp"; return 0
   fi
