@@ -418,6 +418,16 @@ class TestWifiOverlay(unittest.TestCase):
         self.assertIn("usermod -aG", sess)
         self.assertIn("input", sess)
 
+    def test_terrain34_noeuds_sans_suspension_volume_conserve(self):
+        # Terrain 34 : a la reprise apres suspension, SPA relit le volume
+        # du mixer ALSA (0, pas d'alsa-restore sous astra-init) et ecrase
+        # le volume PipeWire regle (0 % persistant constate sur l'appareil
+        # malgre 15 reapplications). Les noeuds haut-parleur/micro interne
+        # ne doivent jamais se suspendre.
+        conf = (ROOT / "hardware/overlay/etc/wireplumber/wireplumber.conf.d/"
+                "51-cm1406-audio.conf").read_text()
+        self.assertEqual(conf.count("session.suspend-timeout-seconds = 0"), 2)
+
     def test_terrain23_backend_stderr_nm(self):
         # NM 1.52 sur l'appareil : no-syslog=true seul sans effet
         # constate (network.log toujours a 0 octet) -> backend=stderr.
