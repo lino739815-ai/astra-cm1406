@@ -37,11 +37,11 @@ grep -H . /etc/modprobe.d/astra-wifi.conf 2>/dev/null || echo "(absent)"
 echo "--- MAC randomisee au scan (conf NM)"
 grep -rh '^wifi.scan-rand-mac-address' /etc/NetworkManager/conf.d/ 2>/dev/null || echo "(defaut NM)"
 echo "--- journal NetworkManager (scan/supplicant/erreurs)"
-grep -iE "scan|supplicant|regdom|country|error|fail|unavailable|${WLAN:-wlan0}" /var/log/astra/network.log 2>/dev/null | tail -n 35 || echo "(journal NM illisible/absent)"
+grep -iE "scan|supplicant|regdom|country|error|fail|unavailable|${WLAN:-wlan0}" /var/log/astra/network.log /var/log/astra/wpa-supplicant.log 2>/dev/null | tail -n 35 || echo "(journal NM illisible/absent)"
 echo "--- etat d'association (wpa_cli status : wpa_state=COMPLETED si associe)"
 command -v wpa_cli >/dev/null 2>&1 && wpa_cli -i "${WLAN:-wlan0}" status 2>/dev/null || echo "(wpa_cli indisponible)"
 echo "--- erreurs d'association recentes (journal NM)"
-grep -iE 'assoc|auth|deauth|4way|handshake|MIC|disconnect|fail' /var/log/astra/network.log 2>/dev/null | tail -n 20 || true
+grep -iE 'assoc|auth|deauth|4way|handshake|MIC|disconnect|fail' /var/log/astra/network.log /var/log/astra/wpa-supplicant.log 2>/dev/null | tail -n 20 || true
 echo "--- profils Wi-Fi enregistres (keyfiles NM)"
 ls /etc/NetworkManager/system-connections/ 2>/dev/null || echo "(aucun)"
 echo "--- domaine reglementaire"
