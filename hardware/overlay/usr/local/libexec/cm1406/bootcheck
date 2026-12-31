@@ -57,7 +57,7 @@ echo "firmwares MT7925 presents :"
 find /usr/lib/firmware -path '*mt7925*' -type f 2>/dev/null | head -n 20 || true
 
 echo
-grep -iE 'assoc|auth|deauth|4way|handshake|failed' /var/log/astra/network.log 2>/dev/null | tail -n 20 || true
+grep -iE 'assoc|auth|deauth|4way|handshake|failed' /var/log/astra/network.log /var/log/astra/wpa-supplicant.log 2>/dev/null | tail -n 20 || true
 echo "profils NM enregistres : $(ls /etc/NetworkManager/system-connections/ 2>/dev/null | tr '\n' ' ')"
 [[ -f /etc/modprobe.d/blacklist-cm1406.conf ]] && echo "MODE TERMINAL : carte Wi-Fi masquee (blacklist mt7925e presente, installation de 0)" || true
 command -v iw >/dev/null 2>&1 && iw reg get 2>/dev/null | head -n 3 || echo "iw absent au bootcheck"

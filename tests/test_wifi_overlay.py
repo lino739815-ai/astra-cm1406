@@ -290,6 +290,19 @@ class TestWifiOverlay(unittest.TestCase):
         diag = (ROOT / "hardware/overlay/usr/local/libexec/cm1406/wifi-diag").read_text()
         self.assertIn("astra-wifi.conf", diag)
 
+    def test_terrain22_logs_visibles_sans_syslog(self):
+        # astra-init sans syslog : NM/supplicant loggaient dans le vide
+        # (network.log a 0 octet constate sur l'appareil). NM force en
+        # stdout, supplicant sans -s (stderr), diag/bootcheck lisent
+        # aussi wpa-supplicant.log.
+        conf = (ROOT / "hardware/overlay/etc/NetworkManager/conf.d/zz-cm1406.conf").read_text()
+        self.assertIn("no-syslog=true", conf)
+        svc = (ROOT / "hardware/overlay/System/Library/Astra/services/wpa-supplicant.service").read_text()
+        self.assertIn("wpa_supplicant -u -c", svc)
+        self.assertNotIn("wpa_supplicant -u -s -c", svc)
+        diag = (ROOT / "hardware/overlay/usr/local/libexec/cm1406/wifi-diag").read_text()
+        self.assertIn("wpa-supplicant.log", diag)
+
 
 if __name__ == "__main__":
     unittest.main()

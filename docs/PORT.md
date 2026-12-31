@@ -332,6 +332,20 @@ modules correspondants ne sont pas sur la clé.
    module `mt7925e.ko.gz` est bien présent dans les modules du noyau
    6.6.141, et le BT du même chip charge son firmware
    (`btmtk_setup_firmware_79xx`) : le chemin PCIe/firmware est sain.
+   Terrain 22 (logs vides expliqués) : sur l'appareil,
+   `/var/log/astra/network.log` **et** `wpa-supplicant.log` font
+   0 octet alors que `dbus.log` se remplit — astra-init n'a pas de
+   syslog, or NM (défaut) et `wpa_supplicant -s` journalisent via
+   syslog : tout partait dans le vide, d'où des diagnostics aveugles
+   depuis le terrain 8. Correctif : `[logging] no-syslog=true` dans
+   `zz-cm1406.conf` (NM → stdout, capturé par astra-init) et retrait
+   de `-s` dans le service supplicant (logs sur stderr) ;
+   `wifi-diag`/`bootcheck` lisent aussi `wpa-supplicant.log`.
+   Au passage, le démasquage manuel terrain a montré qu'il faut
+   redémarrer NM pour appliquer la suppression du
+   `zz-cm1406-terminal.conf` (`unmanaged` persistant sinon) —
+   l'installation de 0 et `fix-wifi.sh` n'ont pas ce souci (boot
+   suivant).
 8. Son : sortie haut-parleurs, volume F13/F14 ; casque (jack) si dispo.
 9. Luminosité F6/F7, rétroéclairage F8 ; luminosité via centre de contrôle.
 10. Repli : `set-cmdline.sh <cle> --basic` puis redémarrage ; retour `--normal`.
