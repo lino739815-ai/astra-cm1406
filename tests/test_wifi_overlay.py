@@ -221,6 +221,18 @@ class TestWifiOverlay(unittest.TestCase):
                        "fix-wifi.sh"):
             self.assertIn(needle, text)
 
+    def test_terrain15_carte_masquee_et_demasquage(self):
+        # Retrait du supplicant insuffisant (retour terrain) : la carte
+        # elle-meme est masquee (blacklist mt7925e + modules-load vide +
+        # NM unmanaged) et fix-wifi.sh demasque tout.
+        text = (ROOT / "scripts/terminal-mode.sh").read_text()
+        for needle in ("blacklist mt7925e", "unmanaged-devices",
+                       "blacklist-cm1406.conf", "zz-cm1406-terminal.conf"):
+            self.assertIn(needle, text)
+        fix = (ROOT / "scripts/fix-wifi.sh").read_text()
+        self.assertIn("blacklist-cm1406.conf", fix)
+        self.assertIn("zz-cm1406-terminal.conf", fix)
+
 
 if __name__ == "__main__":
     unittest.main()

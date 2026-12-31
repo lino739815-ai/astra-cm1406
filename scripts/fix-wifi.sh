@@ -187,6 +187,12 @@ else
       || echo "$mod" >> "$MNT/etc/modules-load.d/astra-cm1406.conf"
   done
 fi
+# Terrain 15 : sortie du mode terminal (demasquage de la carte) si active.
+if [[ -f "$MNT/etc/modprobe.d/blacklist-cm1406.conf" ]]; then
+  rm -f "$MNT/etc/modprobe.d/blacklist-cm1406.conf"
+  echo "--- mode terminal desactive (blacklist mt7925e retiree, carte demasquee)"
+fi
+rm -f "$MNT/etc/NetworkManager/conf.d/zz-cm1406-terminal.conf" 2>/dev/null || true
 sync
 # Verification lisible par l'utilisateur AVANT demontage (sortie finale).
 V_IW=$([[ -x "$MNT/usr/sbin/iw" ]] && echo PRESENT || echo ABSENT)

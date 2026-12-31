@@ -6,9 +6,14 @@
 # Avant le terrain 8, la cle n'avait PAS de service wpa-supplicant :
 # l'assistant ne detectait aucun reseau, ne bloquait pas sur
 # "Connexion impossible", et le bureau/terminal etait accessible.
-# Ce script supprime donc le service supplicant de la cle installee
-# (reversible : relancer ensuite fix-wifi.sh, qui le reinstalle).
-# Aucune reinstallation de la cle.
+# Terrain 15 (retour terrain) : retirer le supplicant ne suffit pas,
+# la carte reste detectee. Ce script MASQUE donc la carte elle-meme :
+#   1. service wpa-supplicant supprime (comme avant le terrain 8) ;
+#   2. pilote mt7925e blacklisté + retire des modules charges au boot
+#      -> plus AUCUNE interface Wi-Fi : la carte n'est pas detectee ;
+#   3. wlan declare non gere par NetworkManager (ceinture-bretelles).
+# Reversible : relancer fix-wifi.sh (demasque tout). Aucune
+# reinstallation de la cle.
 set -uo pipefail
 
 die() { echo "[-] $*" >&2; exit 1; }
@@ -53,6 +58,27 @@ if [[ -f "$SVC" ]]; then
 else
   echo "--- service wpa-supplicant deja absent de la cle : rien a faire"
 fi
+
+# Terrain 15 : masquer la carte Wi-Fi elle-meme (plus d'interface wlan).
+mkdir -p "$MNT/etc/modprobe.d"
+cat > "$MNT/etc/modprobe.d/blacklist-cm1406.conf" <<'EOF'
+# Mode terminal (terrain 15) : carte Wi-Fi MT7925 masquee pour retrouver
+# l'acces au terminal. Supprime automatiquement par fix-wifi.sh.
+blacklist mt7925e
+EOF
+MODLOAD="$MNT/etc/modules-load.d/astra-cm1406.conf"
+if [[ -f "$MODLOAD" ]]; then
+  sed -i '/^mt7925e$/d' "$MODLOAD"
+  echo "--- mt7925e retire des modules charges au demarrage"
+fi
+mkdir -p "$MNT/etc/NetworkManager/conf.d"
+cat > "$MNT/etc/NetworkManager/conf.d/zz-cm1406-terminal.conf" <<'EOF'
+# Mode terminal (terrain 15) : Wi-Fi non gere par NetworkManager.
+# Supprime automatiquement par fix-wifi.sh.
+[keyfile]
+unmanaged-devices=interface-name:wlan*,interface-name:wl*
+EOF
+echo "--- carte Wi-Fi masquee (pilote blacklisté, NM en ignore l'interface)"
 sync
 umount "$MNT" || true
 rmdir "$MNT" 2>/dev/null || true
@@ -60,10 +86,10 @@ trap - EXIT
 
 cat <<EOF
 [+] Mode terminal actif sur $DEV.
-Redemarrez sur la cle (eteindre, rallumer, Ctrl+U) : l'assistant ne
-detectera AUCUN reseau Wi-Fi (exactement comme avant le terrain 8),
-ne bloquera plus sur la connexion, et le bureau/terminal sera
-accessible.
+Redemarrez sur la cle (eteindre, rallumer, Ctrl+U) : la carte Wi-Fi
+ne sera PAS detectee du tout (plus d'interface wlan), l'assistant ne
+proposera aucun reseau et ne bloquera plus, et le bureau/terminal
+sera accessible.
 Depuis ce terminal, vous pouvez lancer les diagnostics et la
 connexion facon Arch :
   sudo -i

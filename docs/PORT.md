@@ -262,6 +262,15 @@ modules correspondants ne sont pas sur la clé.
    commande : relancer `scripts/fix-wifi.sh` (réinstalle le service ;
    sa ligne `Verification` affichera alors `ABSENT` tant que le mode
    terminal est actif, ce qui est normal).
+   Terrain 15 (retour terrain : les réseaux étaient encore détectés) :
+   retirer le supplicant ne suffit pas — `terminal-mode.sh` masque
+   désormais la **carte elle-même** : `blacklist mt7925e` dans
+   `/etc/modprobe.d/blacklist-cm1406.conf`, ligne `mt7925e` retirée des
+   `modules-load.d`, et `unmanaged-devices` NM pour `wlan*`. Plus
+   aucune interface Wi-Fi au démarrage : l'assistant ne voit aucune
+   carte et laisse passer jusqu'au bureau/terminal. `fix-wifi.sh`
+   démantèle ces trois traces (et réinstalle modules/service) pour
+   l'annulation complète en une commande.
 8. Son : sortie haut-parleurs, volume F13/F14 ; casque (jack) si dispo.
 9. Luminosité F6/F7, rétroéclairage F8 ; luminosité via centre de contrôle.
 10. Repli : `set-cmdline.sh <cle> --basic` puis redémarrage ; retour `--normal`.
