@@ -316,6 +316,14 @@ class TestWifiOverlay(unittest.TestCase):
         fix = (ROOT / "scripts/fix-wifi.sh").read_text()
         self.assertIn("cm1406-wifi-unmask", fix)
 
+    def test_terrain26_diag_compare_profils(self):
+        # Le GUI cree son profil avec des valeurs explicites qui ecrasent
+        # les defauts globaux terrain 11 : le diag montre les proprietes
+        # sensibles de chaque profil (sans jamais le mot de passe).
+        diag = (ROOT / "hardware/overlay/usr/local/libexec/cm1406/wifi-diag").read_text()
+        self.assertIn("proprietes sensibles", diag)
+        self.assertIn("cloned-mac-address", diag)
+
     def test_terrain23_backend_stderr_nm(self):
         # NM 1.52 sur l'appareil : no-syslog=true seul sans effet
         # constate (network.log toujours a 0 octet) -> backend=stderr.

@@ -382,6 +382,18 @@ modules correspondants ne sont pas sur la clé.
    commande depuis un terminal Astra, sans retour ChromeOS.
    Validation restante : reconnexion automatique après reboot
    complet et ouverture de l'assistant en état `connected`.
+   Terrain 26 (retour terrain : CLI OK, GUI KO) : `nmcli dev wifi
+   connect` active la connexion, mais depuis les Paramètres/
+   l'assistant, la connexion échoue toujours. Hypothèse directrice :
+   l'assistant crée son profil avec des valeurs **explicites** figées
+   dans le keyfile (bande, PMF, MAC…) qui écrasent les défauts
+   globaux `[connection]` du terrain 11 — alors que le profil créé
+   par `nmcli` les hérite et fonctionne. `wifi-diag` affiche donc le
+   détail des propriétés sensibles par profil (bande/bssid/MAC
+   clonée/PMF/MLO/powersave, jamais le `psk`) pour comparer le profil
+   CLI fonctionnel au profil GUI défaillant ; le correctif visera
+   ensuite la propriété divergente (normalisation du profil GUI ou
+   dispatcher), pas les défauts globaux déjà en place.
 8. Son : sortie haut-parleurs, volume F13/F14 ; casque (jack) si dispo.
 9. Luminosité F6/F7, rétroéclairage F8 ; luminosité via centre de contrôle.
 10. Repli : `set-cmdline.sh <cle> --basic` puis redémarrage ; retour `--normal`.
