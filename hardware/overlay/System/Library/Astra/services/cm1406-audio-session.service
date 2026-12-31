@@ -1,0 +1,5 @@
+[Service]
+Description=CM1406 session audio (profil pro-audio, volumes, bascule jack - terrain 30)
+After=astrad
+Exec=/usr/local/libexec/cm1406/audio-session
+Restart=always
