@@ -42,20 +42,39 @@ session_user() {  # affiche le 1er uid >= 1000 ayant un socket PipeWire
   return 1
 }
 
-child_pid=0
+child_pid=""
 child_uid=""
 child_user=""
 child_home=""
 
 child_alive() {
-  [[ -n "$child_pid" && "$child_pid" != 0 ]] || return 1
+  [[ -n "$child_pid" ]] || return 1
   local st
   st="$(ps -o stat= -p "$child_pid" 2>/dev/null | tr -d ' ')"
   [[ -n "$st" && "${st:0:1}" != Z ]]
 }
 
+ensure_groups() {  # user : groupes audio+input requis (ALSA + evdev du jack)
+  # Le compte cree par l'assistant Astra n'a pas forcement le groupe
+  # "input" (constate terrain 33 : audio-jack en Permission denied).
+  # setpriv --init-groups relit /etc/group a chaque lancement, donc
+  # l'ajout prend effet pour l'enfant sans reboot de session.
+  local user="$1" g
+  for g in audio input; do
+    if id -nG "$user" 2>/dev/null | grep -qw "$g"; then
+      continue
+    fi
+    if usermod -aG "$g" "$user" 2>/dev/null; then
+      log "$user ajoute au groupe $g."
+    else
+      log "usermod -aG $g $user a echoue (groupe absent ?)."
+    fi
+  done
+}
+
 start_child() {  # uid user home rundir
   local uid="$1" user="$2" home="$3" run="$4" gid
+  ensure_groups "$user"
   gid="$(id -g "$user" 2>/dev/null || echo "$uid")"
   setsid setpriv --reuid="$uid" --regid="$gid" --init-groups \
     env HOME="$home" USER="$user" LOGNAME="$user" \
@@ -69,7 +88,7 @@ start_child() {  # uid user home rundir
 }
 
 stop_child() {
-  [[ -n "$child_pid" && "$child_pid" != 0 ]] || return 0
+  [[ -n "$child_pid" ]] || return 0
   # Volumes sauves tant que la session repond encore (best effort).
   if [[ -S "/run/user/$child_uid/pipewire-0" ]]; then
     timeout 10 setpriv --reuid="$child_uid" \
@@ -82,7 +101,7 @@ stop_child() {
   kill -TERM -- "-$child_pid" 2>/dev/null || kill -TERM "$child_pid" 2>/dev/null || true
   wait "$child_pid" 2>/dev/null || true
   log "audio-profile arrete (uid $child_uid)."
-  child_pid=0; child_uid=""; child_user=""; child_home=""
+  child_pid=""; child_uid=""; child_user=""; child_home=""
 }
 
 while true; do
@@ -112,7 +131,7 @@ while true; do
     wait "$child_pid" 2>/dev/null
     rc=$?
     log "audio-profile termine (code $rc) pour $user ; relance dans 10 s."
-    child_pid=0; child_uid=""; child_user=""; child_home=""
+    child_pid=""; child_uid=""; child_user=""; child_home=""
     sleep 10
     continue
   fi
