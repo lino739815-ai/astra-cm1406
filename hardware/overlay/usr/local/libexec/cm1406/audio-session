@@ -21,11 +21,12 @@ mkdir -p "$(dirname "$LOG")" 2>/dev/null || true
 # que le superviseur a demarre, meme avant toute session utilisateur.
 log() { printf '%s\n' "cm1406-audio-session: $*" | tee -a "$LOG" >/dev/null 2>&1 || true; }
 log "superviseur demarre (pid $$)."
+log "outils: setsid=$(command -v setsid || echo absent) setpriv=$(command -v setpriv || echo absent) env=$(command -v env || echo absent) ps=$(command -v ps || echo absent) getent=$(command -v getent || echo absent) ; PATH=$PATH"
 
 run_espace() {  # uid -> "nom home rundir" pour la session de cet uid
   local uid="$1" name home
-  name="$(getent passwd "$uid" 2>/dev/null | cut -d: -f1)"
-  home="$(getent passwd "$uid" 2>/dev/null | cut -d: -f6)"
+  name="$(/usr/bin/getent passwd "$uid" 2>/dev/null | cut -d: -f1)"
+  home="$(/usr/bin/getent passwd "$uid" 2>/dev/null | cut -d: -f6)"
   [[ -n "$name" ]] || return 1
   echo "$name ${home:-/home/$name} /run/user/$uid"
 }
@@ -50,7 +51,7 @@ child_home=""
 child_alive() {
   [[ -n "$child_pid" ]] || return 1
   local st
-  st="$(ps -o stat= -p "$child_pid" 2>/dev/null | tr -d ' ')"
+  st="$(/usr/bin/ps -o stat= -p "$child_pid" 2>/dev/null | tr -d ' ')"
   [[ -n "$st" && "${st:0:1}" != Z ]]
 }
 
@@ -61,13 +62,13 @@ ensure_groups() {  # user : groupes audio+input requis (ALSA + evdev du jack)
   # l'ajout prend effet pour l'enfant sans reboot de session.
   local user="$1" g
   for g in audio input; do
-    if id -nG "$user" 2>/dev/null | grep -qw "$g"; then
+    if /usr/bin/id -nG "$user" 2>/dev/null | grep -qw "$g"; then
       continue
     fi
-    if usermod -aG "$g" "$user" 2>/dev/null; then
+    if /usr/sbin/usermod -aG "$g" "$user" 2>/dev/null; then
       log "$user ajoute au groupe $g."
     else
-      log "usermod -aG $g $user a echoue (groupe absent ?)."
+      log "/usr/sbin/usermod -aG $g $user a echoue (groupe absent ?)."
     fi
   done
 }
@@ -75,9 +76,10 @@ ensure_groups() {  # user : groupes audio+input requis (ALSA + evdev du jack)
 start_child() {  # uid user home rundir
   local uid="$1" user="$2" home="$3" run="$4" gid
   ensure_groups "$user"
-  gid="$(id -g "$user" 2>/dev/null || echo "$uid")"
-  setsid setpriv --reuid="$uid" --regid="$gid" --init-groups \
-    env HOME="$home" USER="$user" LOGNAME="$user" \
+  gid="$(/usr/bin/id -g "$user" 2>/dev/null || echo "$uid")"
+  log "lancement de audio-profile pour $user (uid $uid)."
+  /usr/bin/setsid /usr/bin/setpriv --reuid="$uid" --regid="$gid" --init-groups \
+    /usr/bin/env HOME="$home" USER="$user" LOGNAME="$user" \
         XDG_RUNTIME_DIR="$run" \
         DBUS_SESSION_BUS_ADDRESS="unix:path=$run/bus" \
         PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
@@ -91,9 +93,9 @@ stop_child() {
   [[ -n "$child_pid" ]] || return 0
   # Volumes sauves tant que la session repond encore (best effort).
   if [[ -S "/run/user/$child_uid/pipewire-0" ]]; then
-    timeout 10 setpriv --reuid="$child_uid" \
-      --regid="$(id -g "$child_user" 2>/dev/null || echo "$child_uid")" --init-groups \
-      env HOME="$child_home" XDG_RUNTIME_DIR="/run/user/$child_uid" \
+    /usr/bin/timeout 10 /usr/bin/setpriv --reuid="$child_uid" \
+      --regid="$(/usr/bin/id -g "$child_user" 2>/dev/null || echo "$child_uid")" --init-groups \
+      /usr/bin/env HOME="$child_home" XDG_RUNTIME_DIR="/run/user/$child_uid" \
           DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$child_uid/bus" \
           PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
       "$PROFILE" save >>"$LOG" 2>&1 || true

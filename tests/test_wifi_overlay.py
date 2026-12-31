@@ -428,6 +428,19 @@ class TestWifiOverlay(unittest.TestCase):
                 "51-cm1406-audio.conf").read_text()
         self.assertEqual(conf.count("session.suspend-timeout-seconds = 0"), 2)
 
+    def test_terrain35_superviseur_chemins_absolus(self):
+        # Terrain 35 : le superviseur sur la cle etait encore la version
+        # terrain 31 (curl non pris, cache raw) : boucle "termine code
+        # 127" sans aucun lancement. Chemins absolus pour les outils
+        # externes (PATH astra-init restreint inconnu), log AVANT
+        # lancement, et ligne "outils:" au demarrage pour diagnostic.
+        sess = (ROOT / "hardware/overlay/usr/local/libexec/cm1406/"
+                "audio-session").read_text()
+        self.assertIn("/usr/bin/setsid /usr/bin/setpriv", sess)
+        self.assertIn("/usr/bin/env HOME=", sess)
+        self.assertIn("lancement de audio-profile pour", sess)
+        self.assertIn("outils:", sess)
+
     def test_terrain23_backend_stderr_nm(self):
         # NM 1.52 sur l'appareil : no-syslog=true seul sans effet
         # constate (network.log toujours a 0 octet) -> backend=stderr.
