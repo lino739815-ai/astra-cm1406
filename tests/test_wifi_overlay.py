@@ -303,6 +303,19 @@ class TestWifiOverlay(unittest.TestCase):
         diag = (ROOT / "hardware/overlay/usr/local/libexec/cm1406/wifi-diag").read_text()
         self.assertIn("wpa-supplicant.log", diag)
 
+    def test_terrain25_script_demasquage_sur_machine(self):
+        # Sequence manuelle qui a enfin connecte (terrain 25) figee en
+        # script sur la machine : demasquage complet sans retour ChromeOS.
+        script = ROOT / "hardware/overlay/usr/local/libexec/cm1406/cm1406-wifi-unmask"
+        self.assertTrue(script.exists())
+        text = script.read_text()
+        for needle in ("blacklist-cm1406.conf", "zz-cm1406-terminal.conf",
+                       "wpa-supplicant.service", "modprobe mt7925e"):
+            self.assertIn(needle, text)
+        self.assertNotIn("wpa_supplicant -u -s -c", text)
+        fix = (ROOT / "scripts/fix-wifi.sh").read_text()
+        self.assertIn("cm1406-wifi-unmask", fix)
+
     def test_terrain23_backend_stderr_nm(self):
         # NM 1.52 sur l'appareil : no-syslog=true seul sans effet
         # constate (network.log toujours a 0 octet) -> backend=stderr.

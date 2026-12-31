@@ -1,0 +1,47 @@
+#!/bin/bash
+# CM1406 — demasquage Wi-Fi SUR la machine (inverse de terminal-mode.sh,
+# terrains 15/16). A lancer en root depuis un terminal Astra :
+#   sudo /usr/local/libexec/cm1406/cm1406-wifi-unmask
+#
+# L'installation de 0 masque la carte MT7925 (blacklist + pas de
+# supplicant + wlan non gere par NM). Ce script defait les trois traces
+# et relance proprement supplicant + NetworkManager (astra-init les
+# redemarre : Restart=always), puis affiche l'etat vu par l'assistant.
+# Equivalent permanent depuis ChromeOS : scripts/fix-wifi.sh.
+set -u
+[[ $EUID -eq 0 ]] || { echo "Lancez en root : sudo $0" >&2; exit 1; }
+
+echo "--- suppression du masquage (blacklist + NM unmanaged)"
+rm -f /etc/modprobe.d/blacklist-cm1406.conf \
+      /etc/NetworkManager/conf.d/zz-cm1406-terminal.conf
+
+echo "--- mt7925e aux modules charges au demarrage"
+ML=/etc/modules-load.d/astra-cm1406.conf
+mkdir -p "$(dirname "$ML")"
+grep -qx mt7925e "$ML" 2>/dev/null || echo mt7925e >> "$ML"
+
+echo "--- service wpa-supplicant recree (Exec sans -s : logs sur stderr, terrain 22)"
+cat > /System/Library/Astra/services/wpa-supplicant.service <<'EOF'
+[Service]
+Description=WPA supplicant (NetworkManager en a besoin pour le Wi-Fi)
+After=dbus
+Exec=/usr/sbin/wpa_supplicant -u -c /etc/wpa_supplicant/wpa_supplicant.conf
+Restart=always
+EOF
+
+echo "--- chargement immediat du pilote"
+modprobe mt7925e 2>/dev/null || true
+sleep 2
+ip link show wlan0 2>/dev/null || echo "[!] wlan0 toujours absente apres modprobe (voir dmesg)"
+
+echo "--- relance propre supplicant + NetworkManager (astra-init Restart=always)"
+pkill wpa_supplicant 2>/dev/null || true
+pkill NetworkManager 2>/dev/null || true
+sleep 3
+ps aux | grep -iE 'wpa_supplicant|NetworkManager' | grep -v grep || true
+nmcli radio wifi on 2>/dev/null || true
+sleep 1
+echo "--- etat vu par l'assistant"
+nmcli device status
+nmcli dev wifi list 2>/dev/null || true
+echo "[+] Demasquage termine : connectez-vous via l'assistant Wi-Fi."
