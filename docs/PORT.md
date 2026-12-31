@@ -313,6 +313,16 @@ modules correspondants ne sont pas sur la clé.
    carrément silencieux (`-sS` + `2>/dev/null` retirés). Bannière au
    démarrage rappelant les logs temps réel (terminal + fichier,
    `tail -f` depuis un autre terminal).
+   Terrain 20 (retour logs terrain) : l'utilisateur a lancé le
+   repérage **sans le bloc de démasquage et sans root** sur une
+   installation de 0 (carte masquée terrain 16) — logs cohérents
+   (aucune `wlan0`, NM `WIFI-HW missing`, service supplicant absent,
+   `zz-cm1406-terminal.conf` présent) mais `wifi-diag` concluait à
+   tort « pilote/firmware en cause ». Le diag détecte désormais la
+   blacklist et affiche un verdict « MODE TERMINAL » avec les
+   commandes de démasquage ; `bootcheck` journalise l'état masqué.
+   Le reste du terrain est sain : carte PCI `14c3:7925`, firmwares et
+   regulatory.db présents, BT fonctionnel, internet via `usb0`.
 8. Son : sortie haut-parleurs, volume F13/F14 ; casque (jack) si dispo.
 9. Luminosité F6/F7, rétroéclairage F8 ; luminosité via centre de contrôle.
 10. Repli : `set-cmdline.sh <cle> --basic` puis redémarrage ; retour `--normal`.
