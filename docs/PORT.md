@@ -475,6 +475,23 @@ modules correspondants ne sont pas sur la clé.
    en echec sur l'appareil (peripherique evdev absent ou droits du
    compte) — diagnostic en cours ; et le superviseur de session, dont
    la presence sur la cle reste a confirmer.
+   Terrain 33 (cause trouvee du profil jamais lance) : bug de
+   sentinelle dans `audio-session` — `child_pid=0` est une chaine non
+   vide, donc `[[ -z "$child_pid" ]]` etait toujours faux et
+   `start_child` jamais appele (le superviseur tournait, pid present,
+   mais ne lancait rien et ne journalisait rien en version terrain
+   30). Sentinelle `""` partout. Dans le meme passage terrain :
+   `audio-jack --status` repond `Permission denied` alors que le
+   peripherique `mt8189_rt5650 Headset Jack` existe bien
+   (`/dev/input/event4`) — le compte cree par l'assistant Astra n'a
+   pas le groupe `input` ; le superviseur ajoute desormais
+   l'utilisateur de session aux groupes `audio` et `input`
+   (`usermod -aG`, idempotent) avant chaque lancement, et
+   `setpriv --init-groups` applique les nouveaux groupes sans
+   redemarrer la session. Note : un `curl` de mise a jour du profil
+   a echoue en ecriture sur la cle (curl 23) pendant le diagnostic —
+   a surveiller (`df -h /`) ; les scripts recopies sont a verifier
+   par un `grep` apres transfert.
    Terrain 26 (retour terrain : CLI OK, GUI KO) : `nmcli dev wifi
    connect` active la connexion, mais depuis les Paramètres/
    l'assistant, la connexion échoue toujours. Hypothèse directrice :

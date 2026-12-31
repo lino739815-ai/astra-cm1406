@@ -405,6 +405,19 @@ class TestWifiOverlay(unittest.TestCase):
         self.assertIn("wait_volume", prof)
         self.assertIn('BASH_REMATCH[1]}" != 0', prof)
 
+    def test_terrain33_superviseur_sentinelle_et_groupes(self):
+        # Terrain 33 (cause du profil jamais lance) : child_pid=0 est une
+        # chaine non vide -> [[ -z ... ]] toujours faux -> start_child
+        # jamais appele, superviseur en boucle invisible. Sentinelle ""
+        # partout. Et l'utilisateur Astra n'a pas le groupe input
+        # (audio-jack en Permission denied) : le superviseur l'y ajoute.
+        sess = (ROOT / "hardware/overlay/usr/local/libexec/cm1406/"
+                "audio-session").read_text()
+        self.assertNotIn("child_pid=0", sess)
+        self.assertIn('child_pid=""', sess)
+        self.assertIn("usermod -aG", sess)
+        self.assertIn("input", sess)
+
     def test_terrain23_backend_stderr_nm(self):
         # NM 1.52 sur l'appareil : no-syslog=true seul sans effet
         # constate (network.log toujours a 0 octet) -> backend=stderr.
