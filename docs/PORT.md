@@ -624,6 +624,25 @@ modules correspondants ne sont pas sur la clé.
    « Plus tard » après 30 s sans réseau (amont, `ALONE=30`) et la
    connexion se fait ensuite dans les Réglages → Réseau. L'ancien
    masquage reste opt-in via `CM1406_MASK_WIFI=1`.
+   Terrain 42 : les réseaux sont vus mais la connexion depuis les
+   Réglages échoue (constat sur une installation antérieure au
+   terrain 39, réparée à chaud). Cause : la page Réseau d'AstraOS
+   lance `nmcli dev wifi connect` dans la session utilisateur
+   (`sysboard/host.rs::join`, vérifié amont) ; créer un profil
+   système exige une autorisation polkit sans mot de passe que la
+   règle amont `50-astra.rules` n'accorde qu'au groupe `netdev` —
+   absent chez l'utilisateur créé par l'assistant sur ce port. Le
+   scan fonctionne (pilote/antenne OK), la demande de connexion est
+   refusée avant l'association ; en root, polkit passe et le CLI du
+   terrain 25 fonctionne. L'hypothèse terrain 26 du profil GUI
+   divergent tombe : le profil n'est jamais créé côté utilisateur
+   faute d'autorisation. Correctif : service `cm1406-groups` au boot
+   (`ensure-groups` : premier utilisateur ≥ 1000 ajouté à `users`,
+   `netdev`, `audio`, `input`, `video`, `render`, `bluetooth`) et
+   règle `49-cm1406-nm.rules` (NM autorisé pour la session locale
+   active / groupes `users`+`netdev`) ; `wifi-diag` affiche groupes
+   et règles polkit. Sur une installation existante : les trois
+   fichiers + `zz-cm1406.conf` à jour, puis redémarrage.
 8. Son : sortie haut-parleurs, volume F13/F14 ; casque (jack) :
    choisir « Headphones » dans Réglages → Son (routage codec
    automatique, terrain 40 ; `audio-route headphone` reste possible

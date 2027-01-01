@@ -1,0 +1,27 @@
+#!/bin/bash
+# CM1406 — l'utilisateur de la machine dans les groupes materiels.
+#
+# La regle polkit amont (50-astra.rules, image AstraOS) n'autorise
+# NetworkManager sans mot de passe que pour le groupe netdev, et les
+# peripheriques (son, entree) supposent audio/input. Sur ce port,
+# l'utilisateur cree par l'assistant n'a pas forcement ces groupes
+# (constat terrain 33 pour audio/input, terrain 42 pour netdev :
+# join Wi-Fi GUI refuse alors que le CLI root passe). Service oneshot
+# au boot : ajoute le premier utilisateur regulier aux groupes —
+# idempotent, jamais bloquant.
+set -u
+
+USER_NAME="$(awk -F: '$3 >= 1000 && $3 < 65534 { print $1; exit }' /etc/passwd)"
+[[ -n "$USER_NAME" ]] || { echo "cm1406-groups: aucun utilisateur regulier, rien a faire."; exit 0; }
+
+for g in users netdev audio input video render bluetooth; do
+  if id -nG "$USER_NAME" | tr ' ' '\n' | grep -qx "$g"; then
+    continue
+  fi
+  if usermod -aG "$g" "$USER_NAME" 2>/dev/null; then
+    echo "cm1406-groups: $USER_NAME ajoute au groupe $g"
+  else
+    echo "cm1406-groups: [!] groupe $g pour $USER_NAME non applique" >&2
+  fi
+done
+exit 0

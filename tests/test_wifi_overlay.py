@@ -397,6 +397,30 @@ class TestWifiOverlay(unittest.TestCase):
         self.assertIn('node.description = "Headphones"', wp)
         self.assertIn('node.description = "Internal microphone"', wp)
 
+    def test_terrain42_groupes_polkit_wifi_gui(self):
+        # Terrain 42 : les reseaux sont vus mais la connexion depuis
+        # les Reglages echoue. La page Reseau lance `nmcli dev wifi
+        # connect` en session utilisateur (sysboard/host.rs::join,
+        # verifie amont) ; creer un profil systeme exige polkit sans
+        # mot de passe, que la regle amont 50-astra.rules n'accorde
+        # qu'au groupe netdev — absent chez l'utilisateur cree par
+        # l'assistant sur ce port. Correctif : service cm1406-groups
+        # au boot (ensure-groups) + regle 49-cm1406-nm.rules.
+        ov = ROOT / "hardware/overlay"
+        groups = (ov / "usr/local/libexec/cm1406/ensure-groups").read_text()
+        self.assertIn("netdev", groups)
+        self.assertIn("usermod -aG", groups)
+        self.assertIn("$3 >= 1000", groups)
+        svc = (ov / "System/Library/Astra/services/"
+               "cm1406-groups.service").read_text()
+        self.assertIn("ensure-groups", svc)
+        rule = (ov / "etc/polkit-1/rules.d/49-cm1406-nm.rules").read_text()
+        self.assertIn("org.freedesktop.NetworkManager.", rule)
+        self.assertIn("polkit.Result.YES", rule)
+        self.assertIn('isInGroup("netdev")', rule)
+        diag = (ov / "usr/local/libexec/cm1406/wifi-diag").read_text()
+        self.assertIn("polkit-1/rules.d", diag)
+
     def test_terrain39_wifi_backlight_sleep(self):
         # Terrain 39 : demasquage qui lance supplicant (astra-init ne
         # demarre que les services connus au boot), module EC du

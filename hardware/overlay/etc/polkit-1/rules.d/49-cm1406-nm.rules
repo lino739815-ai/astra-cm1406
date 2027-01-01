@@ -1,0 +1,15 @@
+// CM1406 (terrain 42) : NetworkManager sans mot de passe administrateur
+// pour la session locale active. La regle amont 50-astra.rules exige le
+// groupe netdev ; sur ce port, l'utilisateur cree par l'assistant peut
+// ne pas l'avoir (constat terrain : le join Wi-Fi depuis les Reglages
+// echoue alors que le CLI en root passe). Machine mono-utilisateur :
+// la session locale active suffit. (Le service cm1406-groups ajoute
+// aussi l'utilisateur a users/netdev au boot — double filet.)
+polkit.addRule(function(action, subject) {
+    if (action.id.indexOf("org.freedesktop.NetworkManager.") !== 0) return;
+    if ((subject.local && subject.active)
+        || subject.isInGroup("users")
+        || subject.isInGroup("netdev")) {
+        return polkit.Result.YES;
+    }
+});
