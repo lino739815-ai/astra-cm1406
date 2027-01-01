@@ -528,6 +528,14 @@ def transform_root(root, overlay, version):
             except PermissionError:
                 log(f"   [warn] terrain 46 : chown root:root {_name} impossible sans privilege (pack --owner=0 compensera)")
                 break
+    # Terrain 47 : rules.d lisible par polkitd (utilisateur polkitd
+    # apres chute de privileges) : 0755 explicite, meme sans root.
+    _pd = os.path.join(root, "etc/polkit-1")
+    _rd = os.path.join(_pd, "rules.d")
+    os.makedirs(_rd, exist_ok=True)
+    os.chmod(_rd, 0o755)
+    if os.path.isdir(_pd):
+        os.chmod(_pd, 0o755)
     errors, warns = verify_root(root)
     for w in warns:
         log(f"   [warn] {w}")

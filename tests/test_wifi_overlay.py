@@ -479,6 +479,21 @@ class TestWifiOverlay(unittest.TestCase):
         diag = (ov / "usr/local/libexec/cm1406/wifi-diag").read_text()
         self.assertIn("stat -c %U /etc", diag)
 
+    def test_terrain47_rulesd_lisible_polkitd(self):
+        # Terrain 47 : /etc/polkit-1/rules.d en 750 root:root est
+        # illisible pour polkitd (utilisateur polkitd apres chute de
+        # privileges) -> aucune regle chargee (49 comme 50), pkcheck
+        # rc=2 persistant malgre /etc corrige (terrain 46) et daemon
+        # relance (terrain 45). 0755 root:root garanti a l'installation
+        # et dans le builder ; wifi-diag signale.
+        inst = (ROOT / "install/install-usb.sh").read_text()
+        self.assertIn('chmod 0755 "$MNT/etc/polkit-1" "$MNT/etc/polkit-1/rules.d"', inst)
+        mk = (ROOT / "tools/make-rootfs.py").read_text()
+        self.assertIn("os.chmod(_rd, 0o755)", mk)
+        ov = ROOT / "hardware/overlay"
+        diag = (ov / "usr/local/libexec/cm1406/wifi-diag").read_text()
+        self.assertIn("RD_MODE", diag)
+
     def test_terrain39_wifi_backlight_sleep(self):
         # Terrain 39 : demasquage qui lance supplicant (astra-init ne
         # demarre que les services connus au boot), module EC du

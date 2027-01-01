@@ -48,6 +48,8 @@ REGUSER="$(awk -F: '$3 >= 1000 && $3 < 65534 { print $1; exit }' /etc/passwd)"
 ls /etc/polkit-1/rules.d/ 2>/dev/null || echo "(pas de regles polkit)"
 ETC_OWNER="$(stat -c %U /etc 2>/dev/null)"
 [[ -n "$ETC_OWNER" && "$ETC_OWNER" != "root" ]] && echo "[!] /etc appartient a '$ETC_OWNER' (pas root) : polkitd refuse de charger les regles (unsafe path transition) -> chown root:root /etc (terrain 46)"
+RD_MODE="$(stat -c %a /etc/polkit-1/rules.d 2>/dev/null)"
+[[ -n "$RD_MODE" ]] && (( (8#$RD_MODE & 4) == 0 )) && echo "[!] /etc/polkit-1/rules.d mode $RD_MODE : illisible par polkitd (utilisateur polkitd), aucune regle chargee -> chmod 0755 /etc/polkit-1/rules.d (terrain 47)"
 pgrep -af polkitd >/dev/null 2>&1 && echo "polkitd: $(pgrep -af polkitd 2>/dev/null | head -n 1)" || echo "polkitd: ABSENT (pas encore sollicite par NM ?)"
 for p in $(pgrep -f 'sysboard|astrad' 2>/dev/null); do echo "session PID $p ($(cat /proc/$p/comm 2>/dev/null)) groupes effectifs: $(grep '^Groups:' /proc/$p/status 2>/dev/null)"; done
 echo "(les groupes effectifs de la session doivent contenir les numeros netdev/users de l'id ci-dessus : sinon, session ouverte avant l'ajout des groupes -> rouvrir la session)"
