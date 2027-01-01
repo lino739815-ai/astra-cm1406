@@ -6,8 +6,9 @@ astrad amont sait ecrire /sys/class/leds/*kbd_backlight*/brightness
 sysboard lui envoie la demande et que le noeud LED existe. Sur le
 CM1406 (constat terrain 39), F8 ne change rien : ce gardien ecoute
 les touches KBDILLUM* sur evdev et, si personne d'autre n'a bouge la
-luminosite dans les 250 ms, applique lui-meme le niveau (cycle pour
-TOGGLE, pas +/- pour UP/DOWN). Lance en root par le service
+luminosite dans les 250 ms, applique lui-meme le niveau (TOGGLE 0 <-> pleine puissance
+comme astrad amont, pas +/- pour UP/DOWN, terrain 53).
+Lance en root par le service
 cm1406-kbdlight ; aucun noeud LED = surveillance silencieuse (le
 bootcheck signale l'absence). Pur stdlib, comme les autres scripts.
 """
@@ -76,12 +77,10 @@ def apply(code, before):
     elif code == KEY_KBDILLUMDOWN:
         lower = [lv for lv in LEVELS if lv < level - 0.01]
         nxt = max(lower) if lower else 0.0
-    else:  # toggle : niveau superieur, retour a 0 apres le max
-        nxt = 0.0
-        for lv in LEVELS:
-            if lv > level + 0.01:
-                nxt = lv
-                break
+    else:  # toggle : 0 <-> pleine puissance, comme astrad amont
+        # (sysboard bascule son etat interne 0/1 ; le cycle par
+        # paliers etait reserve a UP/DOWN — terrain 53)
+        nxt = 0.0 if level > 0.5 else 1.0
     write_level(nodes, nxt)
 
 
