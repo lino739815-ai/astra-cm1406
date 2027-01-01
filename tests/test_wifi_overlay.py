@@ -233,13 +233,18 @@ class TestWifiOverlay(unittest.TestCase):
         self.assertIn("blacklist-cm1406.conf", fix)
         self.assertIn("zz-cm1406-terminal.conf", fix)
 
-    def test_terrain16_install_de_zero_masque_la_carte(self):
-        # Demande utilisateur : l'installation de 0 (script de depart)
-        # masque la carte Wi-Fi par defaut -> assistant non bloquant,
-        # terminal accessible des le 1er demarrage. Tout sur main.
+    def test_terrain40_install_wifi_sans_masquage(self):
+        # Terrain 40 (demande utilisateur : tout par les Reglages, rien
+        # par le terminal) : l'installation de 0 ne masque plus la
+        # carte Wi-Fi — l'assistant amont propose "Plus tard" apres
+        # 30 s sans reseau (setup.rs, ALONE=30) et la connexion se fait
+        # ensuite dans les Reglages. Le masquage mode terminal
+        # (terrain 16) reste disponible en opt-in CM1406_MASK_WIFI=1.
         inst = (ROOT / "install/install-usb.sh").read_text()
-        for needle in ("blacklist-cm1406.conf", "CM1406_UNMASK_WIFI",
-                       "zz-cm1406-terminal.conf", "wpa-supplicant.service"):
+        self.assertIn("CM1406_MASK_WIFI", inst)
+        self.assertIn("carte Wi-Fi presente des l'installation", inst)
+        for needle in ("blacklist-cm1406.conf", "zz-cm1406-terminal.conf",
+                       "wpa-supplicant.service"):
             self.assertIn(needle, inst)
         chk = (ROOT / "scripts/check-usb.sh").read_text()
         self.assertIn("mode terminal ACTIF", chk)
@@ -373,6 +378,24 @@ class TestWifiOverlay(unittest.TestCase):
                     "System/Library/Astra/services/cm1406-audio-session.service",
                     "etc/cm1406/audio.conf"):
             self.assertFalse((ov / rel).exists(), msg=rel)
+
+    def test_terrain40_gui_son_pont_codec(self):
+        # Terrain 40 : la page Son des Reglages (wpctl/pactl en session)
+        # doit piloter la route codec — gardien audio-gui-watch (sink
+        # par defaut surveille + jack evdev -> audio-route) et libelles
+        # explicites des noeuds pro-audio pour la GUI.
+        ov = ROOT / "hardware/overlay"
+        watch = (ov / "usr/local/libexec/cm1406/audio-gui-watch").read_text()
+        self.assertIn("pro-output-1", watch)
+        self.assertIn("SW_HEADPHONE_INSERT", watch)
+        self.assertIn("get-default-sink", watch)
+        self.assertTrue((ov / "System/Library/Astra/services/"
+                         "cm1406-audio-gui.service").exists())
+        wp = (ov / "etc/wireplumber/wireplumber.conf.d/"
+              "51-cm1406-audio.conf").read_text()
+        self.assertIn('node.description = "Speakers"', wp)
+        self.assertIn('node.description = "Headphones"', wp)
+        self.assertIn('node.description = "Internal microphone"', wp)
 
     def test_terrain39_wifi_backlight_sleep(self):
         # Terrain 39 : demasquage qui lance supplicant (astra-init ne

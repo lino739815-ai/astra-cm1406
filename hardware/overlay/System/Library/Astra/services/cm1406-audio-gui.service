@@ -1,0 +1,4 @@
+[Service]
+Description=CM1406 pont Reglages son -> routage codec (terrain 40)
+Exec=/usr/local/libexec/cm1406/audio-gui-watch
+Restart=always

@@ -147,7 +147,17 @@ restauré est celui qui a effectivement produit du son sur l'appareil :
   `audio-route info` pour l'état) ;
 - le superviseur de session des terrains 30–35 (volume/jack automatiques)
   ne revient pas : il était fragile, et le correctif terrain 34 rend le
-  volume au repos stable sans lui. La bascule casque est manuelle.
+  volume au repos stable sans lui.
+
+**Terrain 40 — tout par les Réglages.** La page Son d'AstraOS choisit la
+sortie via wpctl/pactl dans la session (`sysboard/speak.rs`, vérifié
+amont) ; en pro-audio, cela change le sink par défaut sans router le
+codec. Le gardien `cm1406-audio-gui` fait le pont : il surveille le sink
+par défaut (et l'événement jack evdev) et applique la route codec
+(`audio-route`) dès que la sélection GUI change — brancher un casque
+bascule aussi automatiquement. Les nœuds pro-audio portent les libellés
+`Speakers` / `Headphones` / `Internal microphone` pour les afficher
+correctement dans la page Son. Aucune commande terminal requise.
 
 ## Mises à jour — le piège
 
@@ -609,9 +619,15 @@ modules correspondants ne sont pas sur la clé.
    CLI fonctionnel au profil GUI défaillant ; le correctif visera
    ensuite la propriété divergente (normalisation du profil GUI ou
    dispatcher), pas les défauts globaux déjà en place.
+   Terrain 40 : l'installation de 0 ne masque plus la carte Wi-Fi
+   (demande utilisateur : tout par les Réglages) — l'assistant propose
+   « Plus tard » après 30 s sans réseau (amont, `ALONE=30`) et la
+   connexion se fait ensuite dans les Réglages → Réseau. L'ancien
+   masquage reste opt-in via `CM1406_MASK_WIFI=1`.
 8. Son : sortie haut-parleurs, volume F13/F14 ; casque (jack) :
-   bascule manuelle `sudo audio-route headphone` (retour haut-parleur :
-   `audio-route speaker`), terrain 39.
+   choisir « Headphones » dans Réglages → Son (routage codec
+   automatique, terrain 40 ; `audio-route headphone` reste possible
+   en terminal).
 9. Luminosité F6/F7, rétroéclairage F8 ; luminosité via centre de contrôle.
 10. Repli : `set-cmdline.sh <cle> --basic` puis redémarrage ; retour `--normal`.
 11. Redémarrage à froid x3 (le mécanisme `graphics()` d'`astra-init` marque
