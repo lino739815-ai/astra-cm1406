@@ -1,5 +1,5 @@
 [Service]
 Description=CM1406 groupes materiels de l'utilisateur (netdev, audio, input...)
 Type=oneshot
-Late=2
+Late=0
 Exec=/usr/local/libexec/cm1406/ensure-groups
