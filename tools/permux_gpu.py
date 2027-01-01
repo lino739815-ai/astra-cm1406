@@ -21,7 +21,6 @@ Usage :
   permux_gpu.py extract <fichier.deb> <destination> [prefixe-a-retirer]
 """
 import gzip
-import hashlib
 import io
 import lzma
 import os
@@ -282,20 +281,14 @@ def extract_deb(data, dest, strip_prefix=None, include_prefix=None):
     return done
 
 
-def _check_sha(data, entry, log):
-    want = entry.get("SHA256")
-    if want and hashlib.sha256(data).hexdigest() != want:
-        log(f"   [warn] SHA256 mismatch pour {entry.get('Filename')} : paquet ignore")
-        return False
-    return True
-
-
 def install_gpu(root, fetch=None, log=print):
     """Installe les pilotes GPU permux dans la racine rootfs donnee.
 
     Retourne la liste des paquets effectivement installes. Leve en cas
     d'echec reseau sur l'index permux (l'appelant decide du repli) ;
-    les paquets absents/mauvais sont ignores avec avertissement.
+    les paquets absents de l'index sont ignores avec avertissement.
+    Aucune verification de hache des .deb (terrain 38 : l'utilisateur
+    ne veut pas de controles dans l'installateur).
     """
     fetch = fetch or _fetch
     installed = []
@@ -308,8 +301,6 @@ def install_gpu(root, fetch=None, log=print):
         url = PERMUX_BASE + "/" + _unescape_filename(entry["Filename"]).lstrip("/")
         log(f"== Telechargement {pkg} ({entry['Filename']})...")
         data = fetch(url)
-        if not _check_sha(data, entry, log):
-            continue
         if pkg == "permux-opengl":
             n = extract_deb(
                 data, os.path.join(root, "usr/lib/permux/gl/lib"),
@@ -332,8 +323,6 @@ def install_gpu(root, fetch=None, log=print):
             url = DEBIAN_BASE + "/" + entry["Filename"].lstrip("/")
             log(f"== Telechargement {pkg} (runtime manquant)...")
             data = fetch(url)
-            if not _check_sha(data, entry, log):
-                continue
             n = extract_deb(data, root)
             installed.append(pkg)
             log(f"   {pkg} : {len(n)} fichiers extraits")

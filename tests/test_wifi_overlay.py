@@ -248,7 +248,7 @@ class TestWifiOverlay(unittest.TestCase):
         # Install de 0 rapide sur mauvaise connexion : tarball local
         # detecte sans telechargement + reprise automatique en boucle.
         inst = (ROOT / "install/install-usb.sh").read_text()
-        for needle in ("sha_matches_sumfile", "/home/chronos/user/Downloads",
+        for needle in ("Rootfs local trouve", "/home/chronos/user/Downloads",
                        "reprise automatique", "stalled"):
             self.assertIn(needle, inst)
         builder = (ROOT / "tools/make-rootfs.py").read_text()
@@ -267,11 +267,12 @@ class TestWifiOverlay(unittest.TestCase):
 
     def test_terrain19_barres_de_progression(self):
         # Logs temps reel + barre de progression sur CHAQUE telechargement
-        # (installeur : sha, rootfs x2 modes, firmwares, outils ;
+        # (installeur : rootfs x2 modes, firmwares, outils — le
+        # telechargement du .sha256 a disparu au terrain 38 ;
         # fix-wifi : firmwares, outils). Sans --progress-bar, le pipe
         # tee supprime le compteur curl par defaut.
         inst = (ROOT / "install/install-usb.sh").read_text()
-        self.assertGreaterEqual(inst.count("--progress-bar"), 5)
+        self.assertGreaterEqual(inst.count("--progress-bar"), 4)
         self.assertIn("Logs en temps reel", inst)
         fix = (ROOT / "scripts/fix-wifi.sh").read_text()
         self.assertGreaterEqual(fix.count("--progress-bar"), 2)
@@ -390,6 +391,22 @@ class TestWifiOverlay(unittest.TestCase):
         self.assertIn("provision_gpu", inst)
         self.assertIn("permux_gpu.py", inst)
         self.assertTrue((ROOT / "tools/permux_gpu.py").exists())
+
+    def test_terrain38_sans_verifications_sha(self):
+        # Terrain 38 (demande utilisateur) : plus aucune verification
+        # SHA256 dans l'installateur ni dans le provisionnement GPU —
+        # les controles bloquants (« SHA256 different ») ont disparu.
+        # La reprise de telechargement a l'octet pres, elle, reste.
+        inst = (ROOT / "install/install-usb.sh").read_text()
+        for gone in ("sha_matches_sumfile", "verify_rootfs_file",
+                     "sha256_of", "ROOTFS_SHA256", "sha256sum"):
+            self.assertNotIn(gone, inst)
+        self.assertIn("reprise automatique", inst)
+        self.assertIn("stalled", inst)
+        self.assertIn("Rootfs local trouve", inst)
+        gpu = (ROOT / "tools/permux_gpu.py").read_text()
+        self.assertNotIn("_check_sha", gpu)
+        self.assertNotIn("hashlib", gpu)
 
     def test_terrain23_backend_stderr_nm(self):
         # NM 1.52 sur l'appareil : no-syslog=true seul sans effet

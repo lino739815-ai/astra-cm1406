@@ -134,7 +134,8 @@ class TestMakeRootfs(unittest.TestCase):
 
     def test_embed_gpu_permux_deb_synthetic(self):
         # Terrain 37 : tools/permux_gpu.py telecharge les .deb permux
-        # (index APT + SHA256) et les extrait dans la racine : OpenGL
+        # (index APT, sans verification SHA depuis le terrain 38) et
+        # les extrait dans la racine : OpenGL
         # cote a cote sous /usr/lib/permux/gl/lib (symlinks preserves),
         # Vulkan/VAAPI a leur place systeme, ld.so.conf.d ecrit.
         import hashlib
