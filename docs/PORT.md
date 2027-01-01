@@ -697,6 +697,17 @@ modules correspondants ne sont pas sur la clé.
    `transform_root`, et `wifi-diag` signale un `/etc` non-root.
    Sur une clé existante : `chown root:root /etc` + relancer
    `polkitd` (le service du terrain 45 le redémarre).
+   Terrain 47 : le maillon suivant — `/etc/polkit-1/rules.d` en
+   `750 root:root` (créé tel quel par un `mkdir -p` en root sous
+   umask 027) est illisible pour `polkitd` après chute de
+   privilèges vers son utilisateur dédié (993) : aucune règle
+   chargée, celles de `49-` comme de `50-astra.rules`, `pkcheck`
+   reste en `rc=2` malgré `/etc` corrigé et daemon relancé.
+   L'installeur crée désormais ce répertoire en `0755 root:root`
+   (idem builder dans `transform_root`, mode explicite même sans
+   privilèges), et `wifi-diag` signale un `rules.d` illisible par
+   les autres. Sur une clé existante : `chmod 0755
+   /etc/polkit-1/rules.d` + relancer `polkitd`.
 8. Son : sortie haut-parleurs, volume F13/F14 ; casque (jack) :
    choisir « Headphones » dans Réglages → Son (routage codec
    automatique, terrain 40 ; `audio-route headphone` reste possible

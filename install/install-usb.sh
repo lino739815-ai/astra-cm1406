@@ -436,6 +436,16 @@ for d in etc usr var boot root home srv opt mnt media tmp System; do
   [[ -d "$MNT/$d" && ! -L "$MNT/$d" ]] && chown root:root "$MNT/$d" 2>/dev/null || true
 done
 
+# Terrain 47 : /etc/polkit-1/rules.d doit etre lisible par le daemon
+# polkitd (utilisateur polkitd apres chute de privileges) : un
+# repertoire en 750 root:root (constat appareil, mkdir sous umask
+# 027) rend les regles illisibles -> aucune autorisation pour la
+# session (join Wi-Fi GUI refuse, pkcheck rc=2 malgre polkitd et
+# /etc corriges).
+mkdir -p "$MNT/etc/polkit-1/rules.d"
+chown root:root "$MNT/etc/polkit-1" "$MNT/etc/polkit-1/rules.d"
+chmod 0755 "$MNT/etc/polkit-1" "$MNT/etc/polkit-1/rules.d"
+
 # --- Modules et firmwares ChromeOS, fstab, marqueurs -------------------------
 # Firmware MT7925 : ChromeOS ne fournit pas toujours les 3 blobs que le
 # pilote mt7925e demande sous leurs noms linux-firmware (constat du port
