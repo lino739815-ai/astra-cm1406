@@ -11,7 +11,12 @@ wpctl status (session PipeWire de l'utilisateur, lue en runuser ;
 terrain 48 : pactl est absent du rootfs publie, wpctl non) et
 applique la route codec des qu'il change ; il ecoute aussi
 l'evenement evdev SW_HEADPHONE_INSERT pour basculer quand on branche
-le casque, comme un portable normal. L'utilisateur ne touche jamais
+le casque, comme un portable normal. Les touches F13/F14 y sont
+aussi captees : le volume du noeud PipeWire ne pilote pas le gain
+du codec sur ce port, le gardien regle donc le volume materiel
+ALSA de la route active (borne 22 haut-parleur, comme audio-route)
+et resynchronise le volume du noeud pour coherence avec l'OSD
+(terrain 49). L'utilisateur ne touche jamais
 un terminal pour le son. Log : /var/log/astra/cm1406-audio-gui.log.
 Pur stdlib.
 """
@@ -28,6 +33,10 @@ ROUTE = "/usr/local/libexec/cm1406/audio-route"
 LOG = "/var/log/astra/cm1406-audio-gui.log"
 EV_SW = 0x05
 SW_HEADPHONE_INSERT = 0x02
+EV_KEY = 0x01
+KEY_VOLUMEDOWN = 114
+KEY_VOLUMEUP = 115
+SPK_VOL_ELEM = "Speaker Playback Volume"  # borne a 22 par audio-route
 EVENT = struct.Struct("llHHI")  # timeval, type, code, value (64 bits)
 SPK_NODE = "pro-output-0"
 HP_NODE = "pro-output-1"
@@ -112,6 +121,124 @@ def wpctl_sinks(sess):
     return default, sinks
 
 
+_CARD = None
+
+
+def _alsa_card():
+    global _CARD
+    if _CARD is not None:
+        return _CARD
+    for p in sorted(glob.glob("/proc/asound/card*/id")):
+        try:
+            if open(p).read().strip() == "mt8189rt5650":
+                _CARD = int(p.split("card")[1].split("/")[0])
+                return _CARD
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+def _hw_volume(elem):
+    """(actuel, max|None) du controle ALSA elem, ou None si absent."""
+    idx = _alsa_card()
+    if idx is None:
+        return None
+    try:
+        r = subprocess.run(["amixer", "-c", str(idx), "cget", f"name='{elem}'"],
+                           capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if r.returncode != 0:
+        return None
+    m = re.search(r"values=(\d+)", r.stdout)
+    if not m:
+        return None
+    mx = re.search(r"max=(\d+)", r.stdout)
+    return int(m.group(1)), (int(mx.group(1)) if mx else None)
+
+
+def _set_hw_volume(elem, val):
+    idx = _alsa_card()
+    if idx is None:
+        return False
+    try:
+        r = subprocess.run(["amixer", "-q", "-c", str(idx), "cset",
+                            f"name='{elem}'", f"{val},{val}"],
+                           capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return r.returncode == 0
+
+
+_HP_ELEM = False  # False = pas encore cherche, None = absent, str = nom
+
+
+def _hp_elem():
+    """Controle volume casque decimal dans amixer scontrols (nom inconnu
+    du depot : l'UCM casque ne definit que des switches)."""
+    global _HP_ELEM
+    if _HP_ELEM is False:
+        _HP_ELEM = None
+        idx = _alsa_card()
+        if idx is not None:
+            try:
+                r = subprocess.run(["amixer", "-c", str(idx), "scontrols"],
+                                   capture_output=True, text=True, timeout=10)
+                names = re.findall(r"Simple mixer control '([^']+)'", r.stdout)
+            except (OSError, subprocess.SubprocessError):
+                names = []
+            for pat in (r"^headphone playback volume$",
+                        r"^headphone.*volume$", r"^hpovol.*volume$",
+                        r"^hp .*volume$"):
+                hits = [n for n in names if re.match(pat, n, re.I)]
+                if len(hits) == 1:
+                    _HP_ELEM = hits[0]
+                    log(f"volume casque : controle '{hits[0]}' (borne = son maximum)")
+                    break
+    return _HP_ELEM
+
+
+def volume_step(delta, announce, route):
+    """F13/F14 : gain materiel ALSA de la route active. Le volume du
+    noeud seul ne changeait rien d'audible (OMD bougeait, codec non) ;
+    on resynchronise aussi le noeud pour que l'OSD suive le reel."""
+    if route == "headphone":
+        elem, cap_def, label = _hp_elem(), None, "casque"
+    else:
+        elem, cap_def, label = SPK_VOL_ELEM, 22, "haut-parleur"
+    if not elem:
+        if announce:
+            log("volume F13/F14 : aucun controle volume casque trouve (amixer scontrols a relire)")
+        return
+    got = _hw_volume(elem)
+    if got is None:
+        if announce:
+            log(f"volume {label} : controle '{elem}' illisible")
+        return
+    cur, mx = got
+    cap = cap_def if cap_def is not None else mx
+    if cap is None:
+        if announce:
+            log(f"volume {label} : maximum du controle inconnu, rien applique")
+        return
+    new = max(0, min(cap, cur + delta))
+    if new == cur:
+        if announce:
+            log(f"volume {label} deja a {cur} (borne {cap})")
+        return
+    if not _set_hw_volume(elem, new):
+        if announce:
+            log(f"volume {label} : echec ecriture ALSA")
+        return
+    frac = (new / cap) if cap else 0.0
+    for sess in sessions():
+        dname, sinks = wpctl_sinks(sess)
+        if dname in sinks:
+            wpctl(sess, "set-volume", str(sinks[dname]), f"{frac:.2f}")
+    if announce:
+        log(f"volume {label} {cur} -> {new} (F{'13' if delta < 0 else '14'})")
+
+
 def route_for(sink):
     """Sink par defaut GUI -> route codec (noms pro-audio du terrain 39)."""
     s = sink.lower()
@@ -182,6 +309,11 @@ def main():
             while len(bufs[fd]) >= EVENT.size:
                 chunk, bufs[fd] = bufs[fd][:EVENT.size], bufs[fd][EVENT.size:]
                 _sec, _usec, etype, code, value = EVENT.unpack(chunk)
+                if etype == EV_KEY and code in (KEY_VOLUMEUP, KEY_VOLUMEDOWN):
+                    if value in (1, 2):
+                        volume_step(1 if code == KEY_VOLUMEUP else -1,
+                                    value == 1, last_route or "speaker")
+                    continue
                 if etype != EV_SW or code != SW_HEADPHONE_INSERT:
                     continue
                 mode = "headphone" if value else "speaker"

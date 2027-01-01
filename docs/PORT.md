@@ -171,6 +171,20 @@ Sinks ; les noms affichés sont les libellés `Speakers`/
 directe par evdev (et les périphériques d'entrée ne sont plus
 ouverts en double).
 
+**Terrain 49 — F13/F14 règlent le gain matériel.** Constat terrain :
+l'OSD de volume bouge mais le son ne change pas — en pro-audio, le
+volume du nœud PipeWire ne pilote pas le gain du codec (fixé par
+`audio-route` : « Speaker Playback Volume », borné à 22 pour éviter
+la distorsion des petits haut-parleurs). Le gardien capte donc
+aussi `KEY_VOLUMEUP`/`KEY_VOLUMEDOWN` sur les evdev déjà surveillés
+pour le jack : il ajuste le volume ALSA de la route active
+(haut-parleur borné à 22 comme `audio-route` ; casque : contrôle
+découvert dans `amixer scontrols`, borné à son maximum) et
+resynchronise le volume du nœud (`wpctl set-volume`) pour que
+l'OSD reflète le gain réel. `audio-route` continue de rappliquer
+la borne 22 du haut-parleur à chaque changement de route
+(terrain 39, inchangé).
+
 ## Mises à jour — le piège
 
 `astra-update` et le crochet postinstaleurs du noyau Debian appellent
