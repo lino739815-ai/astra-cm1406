@@ -125,16 +125,29 @@ ramène au Mesa Debian.
 
 La carte est `mt8189_rt5650` (codec RT5650 sur SoC MT8189). Debian apporte
 PipeWire/WirePlumber/ALSA ; l'overlay ajoute le profil UCM `mt8189_rt5650`
-et les règles WirePlumber (48 kHz S16LE forcé) repris du port Arch, où ils
-ont été établis sur l'appareil. Terrain 36 (alignement sur permux,
-Debian pour CM1406) : l'UCM est réécrit avec un `BootSequence` qui route
-les front ends dès le chargement (le probing ACP n'échoue plus, le
-profil HiFi natif survit), bascule casque/micro par `JackControl` ALSA,
-HDMI/DP déclarés seulement si le driver expose leurs jacks. Toute la
-pile manuelle des terrains 29–35 (pro-audio forcé, routage alsaucm,
-superviseur de session) est supprimée. Reste à valider sur l'appareil
-(profil HiFi exposé par WirePlumber, son, bascule casque si le noyau
-6.6 expose les JackControl).
+et les règles WirePlumber repris du port Arch, où ils ont été établis sur
+l'appareil.
+
+**Terrain 39 — retour au combo prouvé (terrains 29+34), après l'échec
+du terrain 36.** Le terrain 36 avait remplacé ce combo par l'UCM de
+permux (`BootSequence` + `JackControl`, écrit pour leur driver mainline
+patché) en espérant un profil HiFi natif : sur le noyau 6.6 ChromeOS,
+aucun profil HiFi n'est exposé et la machine reste muette. Le combo
+restauré est celui qui a effectivement produit du son sur l'appareil :
+
+- WirePlumber force `pro-audio` (un nœud par PCM, `api.acp.auto-profile`
+  off) en 48 kHz S16LE, haut-parleur et micro interne prioritaires, et
+  `session.suspend-timeout-seconds = 0` sur ces deux nœuds (terrain 34 :
+  sans cela, SPA relit le volume ALSA à 0 à la reprise et le volume
+  réglé s'effondre au repos) ;
+- au boot, le service `cm1406-audio` lance `audio-route` : alsaucm
+  applique le profil UCM HiFi du port Arch (devices Speaker/Headphone/
+  Internal Mic/Mic) hors ACP et borne le gain matériel du haut-parleur
+  à 22 (`audio-route headphone` pour basculer sur la prise jack ;
+  `audio-route info` pour l'état) ;
+- le superviseur de session des terrains 30–35 (volume/jack automatiques)
+  ne revient pas : il était fragile, et le correctif terrain 34 rend le
+  volume au repos stable sans lui. La bascule casque est manuelle.
 
 ## Mises à jour — le piège
 
@@ -596,34 +609,43 @@ modules correspondants ne sont pas sur la clé.
    CLI fonctionnel au profil GUI défaillant ; le correctif visera
    ensuite la propriété divergente (normalisation du profil GUI ou
    dispatcher), pas les défauts globaux déjà en place.
-8. Son : sortie haut-parleurs, volume F13/F14 ; casque (jack) si dispo.
+8. Son : sortie haut-parleurs, volume F13/F14 ; casque (jack) :
+   bascule manuelle `sudo audio-route headphone` (retour haut-parleur :
+   `audio-route speaker`), terrain 39.
 9. Luminosité F6/F7, rétroéclairage F8 ; luminosité via centre de contrôle.
 10. Repli : `set-cmdline.sh <cle> --basic` puis redémarrage ; retour `--normal`.
 11. Redémarrage à froid x3 (le mécanisme `graphics()` d'`astra-init` marque
     le GPU « mauvais » si personne n'a touché l'écran après un démarrage —
     vérifier qu'il ne blackliste pas le Mali par erreur).
-
-## Risques connus
-
-- **Mesa ↔ noyau 6.6 ChromeOS** pour le Mali (voir GPU ci-dessus) : risque n°1.
-- `zram` tenté par `astra-init` (`modprobe zram`) : présent en module dans le
-  noyau ChromeOS, échec non bloquant sinon.
-- Splash sur `/dev/fb0` : dépend du framebuffer simpledrm fourni par le
-  noyau sous depthcharge ; absence = démarrage sans image, non bloquant.
-- elogind et la session du bureau : `astrad` crée la session via elogind
-  (dossier `/run/user/<uid>`) ; le compositeur ouvre DRM/evdev directement.
-  À confirmer (pas de `seatd` dans le rootfs Astra, c'est elogind qui fait foi).
-- Tailles : rootfs ~1,5 Go compressé, ~4–5 Go installé ; clé de 8 Go juste,
-  16 Go confortable. `astra-update` refusé par conception (ci-dessus).
-_ICD_FILENAMES=` vide la ramène au
+12. GPU (terrain 37) : bureau sans artefacts sur le Mali-G57 avec le
+    Mesa permux 26.3 (panfrost) ; `ASTRA_SAFE=1` toujours disponible
+    en repli si EGL échoue.
+13. `vulkaninfo` charge l'ICD panvk permux (expérimental : si une
+    appli plante sur Vulkan, `VK_ICD_FILENAMES=` vide la ramène au
     Mesa Debian).
 14. `vainfo` montre le driver `v4l2_request` avec H.264/VP9 en
     décodage matériel ; le firmware SCP est en place sous
     `/usr/lib/firmware/updates/mediatek/mt8189/`.
+15. Rétroéclairage clavier (terrain 39) : F8 allume/éteint ; à défaut,
+    le bootcheck doit montrer un nœud `*kbd_backlight*` dans
+    `/sys/class/leds` (sinon pilote EC non chargé).
+16. Veille (terrain 39) : noter le comportement (écran seul ou vraie
+    suspension) ; le bootcheck journalise `mem_sleep`, `sleep.json`
+    et `suspend_stats` pour trancher.
 
 ## Risques connus
 
 - **Mesa ↔ noyau 6.6 ChromeOS** pour le Mali (voir GPU ci-dessus) : risque n°1.
+- **Rétroéclairage clavier** : dépend du nœud LED EC (`*kbd_backlight*`
+  dans `/sys/class/leds`, listé au bootcheck). F8 passe par astrad
+  (`keylight`) avec repli par le gardien evdev `cm1406-kbdlight`
+  (terrain 39) ; aucun nœud = pilote `cros_kbd_led_backlight` non chargé.
+- **Veille** : astrad désactive durablement la suspension
+  (`AllowSuspend=no`, état dans `/var/lib/astra/sleep.json`) après un
+  réveil manqué, et le lid est ignoré (suspend réputée cassée sur ce
+  matériel par le port Arch). État dans le bootcheck (`mem_sleep`,
+  `sleep.json`, `suspend_stats`) ; repartir de zéro = supprimer
+  `sleep.json` et redémarrer.
 - `zram` tenté par `astra-init` (`modprobe zram`) : présent en module dans le
   noyau ChromeOS, échec non bloquant sinon.
 - Splash sur `/dev/fb0` : dépend du framebuffer simpledrm fourni par le

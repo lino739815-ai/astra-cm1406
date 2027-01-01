@@ -34,14 +34,30 @@ modprobe mt7925e 2>/dev/null || true
 sleep 2
 ip link show wlan0 2>/dev/null || echo "[!] wlan0 toujours absente apres modprobe (voir dmesg)"
 
-echo "--- relance propre supplicant + NetworkManager (astra-init Restart=always)"
+echo "--- relance propre supplicant + NetworkManager"
 pkill wpa_supplicant 2>/dev/null || true
 pkill NetworkManager 2>/dev/null || true
 sleep 3
+# astra-init ne demarre que les services connus au demarrage : le
+# wpa-supplicant.service recree ci-dessus ne sera lance par lui qu'au
+# prochain boot. Sans lancement manuel, NM n'a pas de backend Wi-Fi et
+# la carte semble morte jusqu'au reboot (constat terrain 39) : on le
+# lance nous-memes, detache, seulement s'il ne tourne pas deja.
+mkdir -p /var/log/astra
+if ! pidof wpa_supplicant >/dev/null 2>&1; then
+  echo "--- wpa_supplicant absent : lancement manuel (log /var/log/astra/wpa_supplicant.log)"
+  setsid /usr/sbin/wpa_supplicant -u -c /etc/wpa_supplicant/wpa_supplicant.conf \
+    >>/var/log/astra/wpa_supplicant.log 2>&1 </dev/null &
+  sleep 2
+fi
 ps aux | grep -iE 'wpa_supplicant|NetworkManager' | grep -v grep || true
 nmcli radio wifi on 2>/dev/null || true
 sleep 1
 echo "--- etat vu par l'assistant"
 nmcli device status
 nmcli dev wifi list 2>/dev/null || true
-echo "[+] Demasquage termine : connectez-vous via l'assistant Wi-Fi."
+if pidof wpa_supplicant >/dev/null 2>&1; then
+  echo "[+] Demasquage termine : connectez-vous via l'assistant Wi-Fi."
+else
+  echo "[!] wpa_supplicant toujours absent : REDEMARREZ la machine, il demarrera au boot."
+fi
