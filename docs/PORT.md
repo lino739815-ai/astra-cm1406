@@ -668,6 +668,18 @@ modules correspondants ne sont pas sur la clé.
    groupes d'une session sont figés à son ouverture ; et le scan NM
    affiche la bande (2,4/5 GHz) de chaque SSID, pour trancher
    l'hypothèse « SSID 5 GHz seulement vs défaut `wifi.band=bg` ».
+   Terrain 45 : `polkitd` ne démarrait jamais sur l'appareil —
+   l'activation D-Bus échoue (`Permission denied` à l'exécution,
+   relevé terrain par `dbus-send` Ping et `pkcheck`) alors que le
+   binaire est sain (démarrage manuel root OK) et qu'aucun service
+   ne le lance. Toute autorisation demandée au nom de l'utilisateur
+   (création de profil Wi-Fi par les Réglages) est donc refusée
+   avant même l'examen des règles ; le CLI root passe car l'uid 0
+   est autorisé d'office. Correctif : service `cm1406-polkit`
+   (`Late=0`, `After=dbus`, `Restart=always`) qui lance
+   `polkitd --no-debug` au boot comme `dbus` — les règles des
+   terrains 42 (`49-cm1406-nm.rules`) et amont (`50-astra.rules`)
+   s'appliquent alors réellement.
 8. Son : sortie haut-parleurs, volume F13/F14 ; casque (jack) :
    choisir « Headphones » dans Réglages → Son (routage codec
    automatique, terrain 40 ; `audio-route headphone` reste possible

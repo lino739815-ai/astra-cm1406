@@ -448,6 +448,21 @@ class TestWifiOverlay(unittest.TestCase):
         self.assertIn("pgrep -af polkitd", diag)
         self.assertIn("SSID,BAND", diag)
 
+    def test_terrain45_service_polkitd(self):
+        # Terrain 45 : sur l'appareil, l'activation D-Bus de
+        # org.freedesktop.PolicyKit1 echoue (Permission denied a
+        # l'execution) et aucun service ne lance polkitd — toute
+        # autorisation au nom de l'utilisateur (join Wi-Fi GUI) est
+        # donc refusee avant examen des regles. Le binaire est sain
+        # (demarrage manuel root OK) : service dedie au boot.
+        ov = ROOT / "hardware/overlay"
+        svc = (ov / "System/Library/Astra/services/"
+               "cm1406-polkit.service").read_text()
+        self.assertIn("/usr/lib/polkit-1/polkitd", svc)
+        self.assertIn("After=dbus", svc)
+        self.assertIn("Late=0", svc)
+        self.assertIn("Restart=always", svc)
+
     def test_terrain39_wifi_backlight_sleep(self):
         # Terrain 39 : demasquage qui lance supplicant (astra-init ne
         # demarre que les services connus au boot), module EC du
