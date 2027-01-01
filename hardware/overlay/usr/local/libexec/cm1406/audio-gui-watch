@@ -18,7 +18,9 @@ ALSA de la route active (borne 22 haut-parleur, comme audio-route)
 et resynchronise le volume du noeud pour coherence avec l'OSD
 (terrain 49). Sans sink par defaut etoile dans WirePlumber
 (etat frais), le poll retombe sur la route du jack/haut-parleur
-au lieu de ne rien appliquer (terrain 50). L'utilisateur ne touche jamais
+au lieu de ne rien appliquer (terrain 50) ; les pas de volume
+partent d'une cible interne au gardien, le shell ecrasant le
+controle ALSA a chaque touche volume (terrain 51). L'utilisateur ne touche jamais
 un terminal pour le son. Log : /var/log/astra/cm1406-audio-gui.log.
 Pur stdlib.
 """
@@ -172,6 +174,8 @@ def _set_hw_volume(elem, val):
     return r.returncode == 0
 
 
+_TARGETS = {}  # cible interne par controle volume (terrain 51)
+
 _HP_ELEM = False  # False = pas encore cherche, None = absent, str = nom
 
 
@@ -223,15 +227,25 @@ def volume_step(delta, announce, route):
         if announce:
             log(f"volume {label} : maximum du controle inconnu, rien applique")
         return
-    new = max(0, min(cap, cur + delta))
-    if new == cur:
+    # Le shell ecrit aussi le controle ALSA a chaque F13/F14 (2 lu
+    # a chaque appui par le gardien, jamais vu par un lecteur
+    # externe : il est ecrase dans la milliseconde, terrain 51) :
+    # la base du pas est notre cible interne, pas la valeur lue,
+    # sinon les pas oscillent autour de 2 sans progresser.
+    base = _TARGETS.get(elem, cur)
+    new = max(0, min(cap, base + delta))
+    if new == base:
+        # Borne atteinte : reaffirmer la cible au cas ou le shell
+        # l'aurait ecrasee entre-temps.
+        _set_hw_volume(elem, new)
         if announce:
-            log(f"volume {label} deja a {cur} (borne {cap})")
+            log(f"volume {label} deja a {base} (borne {cap})")
         return
     if not _set_hw_volume(elem, new):
         if announce:
             log(f"volume {label} : echec ecriture ALSA")
         return
+    _TARGETS[elem] = new
     frac = (new / cap) if cap else 0.0
     for sess in sessions():
         dname, sinks = wpctl_sinks(sess)
@@ -244,7 +258,7 @@ def volume_step(delta, announce, route):
         if sid is not None:
             wpctl(sess, "set-volume", str(sid), f"{frac:.2f}")
     if announce:
-        log(f"volume {label} {cur} -> {new} (F{'13' if delta < 0 else '14'})")
+        log(f"volume {label} {base} -> {new} (F{'13' if delta < 0 else '14'})")
 
 
 def route_for(sink):
@@ -258,6 +272,10 @@ def route_for(sink):
 
 
 def apply_route(mode, why):
+    # audio-route reapplique ses bornes : les cibles internes
+    # volume sont invalidees, le prochain appui repartira de la
+    # valeur materielle relue (terrain 51).
+    _TARGETS.clear()
     try:
         r = subprocess.run([ROUTE, mode], capture_output=True, text=True,
                            timeout=60)
