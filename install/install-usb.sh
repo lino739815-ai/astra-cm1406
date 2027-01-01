@@ -606,6 +606,24 @@ else
   provision_iw "$MNT"
 fi
 
+provision_gpu() { # racine du rootfs assemblee $1 — pilotes GPU permux (terrain 37)
+  # Mesa 26.3 (panfrost OpenGL ameliore + panvk Vulkan experimental +
+  # VAAPI MT8189) depuis le depot APT permux, comme au build CI
+  # (embed_gpu). Non bloquant : en cas d'echec, le Mesa Debian du
+  # rootfs reste en place et le bureau demarre quand meme.
+  echo "== Telechargement des pilotes GPU permux (Mesa 26.3 pour Mali-G57)..."
+  python3 "$REPO_ROOT/tools/permux_gpu.py" install "$1" \
+    || echo "[!] GPU permux non installee : Mesa Debian conserve." >&2
+}
+
+if (( DRY_RUN )); then
+  echo "== [dry-run] pilotes GPU permux provisionnes si absents du rootfs."
+elif [[ ! -f "$MNT/usr/lib/permux/gl/lib/libEGL_mesa.so.0" ]]; then
+  provision_gpu "$MNT"
+else
+  echo "== Pilotes GPU permux deja presents dans le rootfs (tarball a jour)."
+fi
+
 ROOT_PARTUUID="$(blkid -s PARTUUID -o value "$part2" 2>/dev/null || true)"
 [[ -n "$ROOT_PARTUUID" ]] || ROOT_PARTUUID="$(cgpt show -i 2 -u "$DEV")"
 printf 'PARTUUID=%s / ext4 defaults,noatime 0 1\n' "$ROOT_PARTUUID" > "$MNT/etc/fstab"

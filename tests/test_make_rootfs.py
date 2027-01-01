@@ -132,6 +132,84 @@ class TestMakeRootfs(unittest.TestCase):
                                 "mediatek/mt7925/WIFI_RAM_CODE_MT7925_1_1.bin")
             self.assertTrue(os.path.exists(blob), blob)
 
+    def test_embed_gpu_permux_deb_synthetic(self):
+        # Terrain 37 : tools/permux_gpu.py telecharge les .deb permux
+        # (index APT + SHA256) et les extrait dans la racine : OpenGL
+        # cote a cote sous /usr/lib/permux/gl/lib (symlinks preserves),
+        # Vulkan/VAAPI a leur place systeme, ld.so.conf.d ecrit.
+        import hashlib
+        import lzma
+
+        import permux_gpu
+
+        def ar_member(name, data):
+            hdr = f"{name:<16}{0:<12}{0:<6}{0:<6}{0o100644:<8}{len(data):<10}`\n".encode()
+            assert len(hdr) == 60
+            return hdr + data + (b"\n" if len(data) % 2 else b"")
+
+        def make_deb(files):
+            tarbuf = io.BytesIO()
+            with tarfile.open(fileobj=tarbuf, mode="w") as tf:
+                for path, data in files:
+                    if isinstance(data, str):  # lien symbolique -> cible
+                        ti = tarfile.TarInfo(path)
+                        ti.type = tarfile.SYMTYPE
+                        ti.linkname = data
+                        ti.mode = 0o777
+                        tf.addfile(ti)
+                    else:
+                        ti = tarfile.TarInfo(path)
+                        ti.size = len(data)
+                        ti.mode = 0o644
+                        tf.addfile(ti, io.BytesIO(data))
+            payload = lzma.compress(tarbuf.getvalue())
+            return (b"!<arch>\n" + ar_member("debian-binary", b"2.0\n")
+                    + ar_member("data.tar.xz", payload))
+
+        debs = {
+            "permux-opengl": make_deb([
+                ("usr/lib/permux/gl/lib/libEGL_mesa.so.0", b"EGL"),
+                ("usr/lib/permux/gl/lib/libEGL.so.1", "libEGL_mesa.so.0")]),
+            "permux-vulkan": make_deb([
+                ("usr/lib/aarch64-linux-gnu/libvulkan_permux_g57.so", b"VK"),
+                ("usr/share/vulkan/icd.d/permux_g57_icd.json", b"{}")]),
+            "permux-vaapi": make_deb([
+                ("usr/local/lib/va/v4l2_request_drv_video.so", b"VA"),
+                ("usr/lib/firmware/updates/mediatek/mt8189/scp.img", b"SCP")]),
+        }
+        index = ""
+        for pkg, blob in debs.items():
+            index += (f"Package: {pkg}\n"
+                      f"Filename: pool/main/{pkg}_1_arm64.deb\n"
+                      f"SHA256: {hashlib.sha256(blob).hexdigest()}\n\n")
+
+        def fake_fetch(url):
+            if url == permux_gpu.PERMUX_INDEX:
+                return index.encode()
+            for pkg, blob in debs.items():
+                if url.endswith(f"{pkg}_1_arm64.deb"):
+                    return blob
+            raise AssertionError(url)
+
+        root = tempfile.mkdtemp()
+        self.addCleanup(lambda: shutil.rmtree(root, ignore_errors=True))
+        # Runtimes deja presents : pas de telechargement Debian attendu.
+        for soname in permux_gpu.RUNTIME_LIBS:
+            write(os.path.join(root, "usr/lib/aarch64-linux-gnu", soname), b"RT")
+        done = permux_gpu.install_gpu(root, fetch=fake_fetch,
+                                      log=lambda *a: None)
+        self.assertEqual(done, ["permux-opengl", "permux-vulkan", "permux-vaapi"])
+        egl = os.path.join(root, "usr/lib/permux/gl/lib/libEGL_mesa.so.0")
+        self.assertTrue(os.path.exists(egl))
+        with open(os.path.join(root, "usr/lib/permux/gl/lib/libEGL.so.1"), "rb") as f:
+            self.assertEqual(f.read(), b"EGL")  # symlink suivi
+        self.assertTrue(os.path.exists(os.path.join(
+            root, "usr/lib/firmware/updates/mediatek/mt8189/scp.img")))
+        self.assertTrue(os.path.exists(os.path.join(
+            root, "usr/share/vulkan/icd.d/permux_g57_icd.json")))
+        with open(os.path.join(root, "etc/ld.so.conf.d/00-permux-opengl.conf")) as f:
+            self.assertIn("/usr/lib/permux/gl/lib", f.read())
+
     def test_human_user_rejected(self):
         shutil.rmtree(self.fixture, ignore_errors=True)
         make_fixture(self.fixture, human=True)
