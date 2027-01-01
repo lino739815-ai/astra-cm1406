@@ -84,7 +84,11 @@ Intégration : le builder CI (`tools/permux_gpu.py`, appelé par
 dépôt APT permux (`apt.permux.qd.je`, suite `trixie`), vérifie les
 SHA256, extrait (ar + tar.xz/gz, zstd si dispo) et complète les
 bibliothèques d'exécution Debian manquantes (`libvulkan1`, `libva2`,
-`libva-drm2`, `libdisplay-info2`). Désactivable avec
+`libva-drm2`, `libdisplay-info2`). Piège du dépôt permux (terrain
+37b) : son index échappe les `_` des `Filename` en `\_` et liste deux
+versions par paquet — les URLs doivent être déséchappées et la
+version la plus élevée choisie (comparaison Debian), sinon le
+téléchargement part en 404 et le SHA256 diverge. Désactivable avec
 `ASTRA_EMBED_GPU=0`. Pour les tarballs antérieurs au terrain 37,
 l'installateur provisionne au moment de l'installation
 (`provision_gpu` dans `install/install-usb.sh`) — non bloquant : en cas
