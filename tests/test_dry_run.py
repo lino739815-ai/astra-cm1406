@@ -65,7 +65,9 @@ class TestDryRun(unittest.TestCase):
         self.assertEqual(r.returncode, 0, out[-3000:])
         self.assertIn("DRY RUN", out)
         self.assertIn("programme :", out)
-        self.assertIn("SHA256 verifie", out)
+        # Terrain 38 : plus de verification SHA256 dans l'installateur.
+        self.assertNotIn("SHA256 verifie", out)
+        self.assertIn("rootfs :", out)
         self.assertIn("/dev/sdb", out)
         self.assertIn("re-signer le noyau", out)
 

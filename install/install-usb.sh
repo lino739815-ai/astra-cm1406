@@ -28,7 +28,6 @@ LOG="$WORK/astra-cm1406-install.log"
 MNT="${AC_MOUNT:-/usr/local/astra-cm1406-root}"
 KERNEL_TMP_DIR=""
 RESUMABLE=0
-ROOTFS_SHA256=""
 
 . "$REPO_ROOT/scripts/lib-chromeos.sh"
 
@@ -51,7 +50,7 @@ Options :
   --rootfs <fichier|url>  Archive tar.gz du rootfs astra-cm1406 (defaut :
                           la release rootfs-v<VERSION> de ce depot, telechargee
                           dans /var/tmp/astra-cm1406-install/download).
-                          Un fichier local doit avoir son .sha256 a cote.
+                          Un fichier local est utilise tel quel.
   --resume                Reprendre une installation interrompue sur la meme cle.
   --dry-run               Verifications et programme seulement : rien n'est
                           telecharge, ecrit ni modifie. Aucun root exige.
@@ -139,7 +138,7 @@ echo "=== astra-cm1406 v$PORT_VERSION — ASUS Chromebook CM1406 (google,tarkin,
 (( DRY_RUN )) && echo "=== DRY RUN : rien n'est telecharge, ecrit ni modifie ==="
 
 # --- Outils -------------------------------------------------------------
-CORE_TOOLS=(cgpt futility crossystem rootdev sha256sum awk)
+CORE_TOOLS=(cgpt futility crossystem rootdev awk)
 for c in "${CORE_TOOLS[@]}"; do
   command -v "$c" >/dev/null 2>&1 || die "Commande requise absente : $c (lancer depuis ChromeOS mode Developpeur, VT2)"
 done
@@ -222,41 +221,16 @@ ROOTFS_NAME="astra-cm1406-rootfs-${PORT_VERSION}.tar.gz"
 ROOTFS_URL="${ASTRA_CM1406_ROOTFS_URL:-https://github.com/lino739815-ai/astra-cm1406/releases/download/rootfs-v${PORT_VERSION}/${ROOTFS_NAME}}"
 ROOTFS_FILE=""
 
-sha256_of() { sha256sum "$1" | awk '{ print $1 }'; }
-
-# Terrain 17 : comparaison robuste fichier/somme (le .sha256 ne contient
-# que le nom de base : `sha256sum -c` echouerait hors du dossier du fichier).
-sha_matches_sumfile() { # fichier
-  local f="$1" want
-  [[ -s "$f" && -s "${f}.sha256" ]] || return 1
-  want="$(awk 'NR == 1 { print tolower($1) }' "${f}.sha256")"
-  [[ -n "$want" && "$want" == "$(sha256_of "$f")" ]]
-}
-
-verify_rootfs_file() {
-  local f="$1" sumfile="${1}.sha256" want got
-  ROOTFS_SHA256="$(sha256_of "$f")"
-  if [[ -f "$sumfile" ]]; then
-    want="$(awk 'NR == 1 { print tolower($1) }' "$sumfile")"
-    got="$ROOTFS_SHA256"
-    [[ "$want" == "$got" ]] || die "SHA256 different pour $f (attendu $want, obtenu $got). Re-telechargez le fichier."
-    echo "== SHA256 verifie pour $ROOTFS_NAME"
-  elif [[ "$f" == "$DL_DIR/$ROOTFS_NAME" ]]; then
-    want="$(state_get ROOTFS_SHA256)"
-    if [[ -n "$want" && "$want" != "$ROOTFS_SHA256" ]]; then
-      die "SHA256 du telechargement en cache different de celui enregistre. Supprimez $DL_DIR et relancez."
-    fi
-  else
-    echo "[!] Aucun fichier .sha256 a cote de $f : integrite non verifiee." >&2
-  fi
-}
+# Terrain 38 : aucune verification SHA256 dans l'installateur (demande
+# utilisateur : les controles bloquants etaient penibles sur mauvaise
+# connexion). Un tarball local present est utilise tel quel ; en
+# telechargement, curl --fail + la reprise a l'octet pres suffisent.
 
 get_rootfs() {
-  local attempt stalled before after rc want cand
+  local attempt stalled before after rc cand
   if [[ -n "$ROOTFS_SOURCE" && "$ROOTFS_SOURCE" != http* ]]; then
     [[ -f "$ROOTFS_SOURCE" ]] || die "Archive rootfs introuvable : $ROOTFS_SOURCE"
     ROOTFS_FILE="$ROOTFS_SOURCE"; ROOTFS_NAME="$(basename "$ROOTFS_SOURCE")"
-    verify_rootfs_file "$ROOTFS_FILE"
     return 0
   fi
   if [[ -n "$ROOTFS_SOURCE" ]]; then ROOTFS_URL="$ROOTFS_SOURCE"; fi
@@ -265,25 +239,22 @@ get_rootfs() {
     if [[ -s "$ROOTFS_FILE" ]]; then
       echo "   [dry-run] rootfs deja telecharge : $ROOTFS_FILE ($(stat -c %s "$ROOTFS_FILE") octets)"
     else
-      echo "   [dry-run] telechargerait $ROOTFS_URL puis verifierait son .sha256"
+      echo "   [dry-run] telechargerait $ROOTFS_URL"
     fi
     return 0
   fi
   mkdir -p "$DL_DIR"
-  if [[ -s "$ROOTFS_FILE" ]] && sha_matches_sumfile "$ROOTFS_FILE"; then
-    echo "== Rootfs deja telecharge et verifie : $ROOTFS_FILE"
-    ROOTFS_SHA256="$(sha256_of "$ROOTFS_FILE")"
+  if [[ -s "$ROOTFS_FILE" ]]; then
+    echo "== Rootfs deja telecharge : $ROOTFS_FILE"
     return 0
   fi
   # Terrain 17 : tarball deja present sur la machine (depot, dossier
   # courant, Telechargements ChromeOS) => ZERO telechargement.
   for cand in "$REPO_ROOT/$ROOTFS_NAME" "$PWD/$ROOTFS_NAME" \
               "/home/chronos/user/Downloads/$ROOTFS_NAME" "$HOME/Downloads/$ROOTFS_NAME"; do
-    if [[ -s "$cand" ]] && sha_matches_sumfile "$cand"; then
-      echo "== Rootfs local trouve et verifie (aucun telechargement) : $cand"
+    if [[ -s "$cand" ]]; then
+      echo "== Rootfs local trouve (aucun telechargement) : $cand"
       ROOTFS_FILE="$cand"
-      ROOTFS_SHA256="$(sha256_of "$cand")"
-      state_set ROOTFS_SHA256 "$ROOTFS_SHA256"
       return 0
     fi
   done
@@ -298,17 +269,10 @@ get_rootfs() {
   fi
   mkdir -p "$(dirname "$ROOTFS_FILE")"
   echo "== Telechargement du rootfs astra-cm1406 ($(basename "$ROOTFS_URL")) — une coupure reprend au meme octet..."
-  rc=0
-  curl --fail --location --show-error --progress-bar --proto-redir =https --retry 3 --retry-delay 3 "${ROOTFS_URL}.sha256" -o "$ROOTFS_FILE.sha256" || rc=$?
-  if (( rc == 22 )); then
-    die "Le serveur repond 404 pour $ROOTFS_URL : la release rootfs-v${PORT_VERSION} n'existe pas encore (le workflow build-rootfs n'a pas publie de rootfs pour cette version), ou l'URL est fausse. Solutions : lancer le workflow build-rootfs du depot (tag rootfs-v${PORT_VERSION}), ou telecharger le .tar.gz + .sha256 et relancer avec : sudo bash install.sh --rootfs ~/MyFiles/Downloads/<archive>.tar.gz"
-  fi
-  (( rc == 0 )) || die "Impossible de recuperer ${ROOTFS_URL}.sha256 (curl $rc, reseau ?). Relancez la meme commande : la reprise est automatique."
   # Terrain 17 : boucle de reprise AUTOMATIQUE jusqu'a completion (une
   # mauvaise connexion ne demande plus de relances manuelles ; le
-  # fichier partiel est conserve dans $DL_DIR entre les tentatives et
-  # entre les executions). Abandon seulement si plus aucun progres.
-  want="$(awk 'NR == 1 { print tolower($1) }' "$ROOTFS_FILE.sha256")"
+  # fichier partiel est conserve entre les tentatives et entre les
+  # executions). Abandon seulement si plus aucun progres.
   attempt=0; stalled=0
   while true; do
     attempt=$((attempt + 1))
@@ -319,9 +283,13 @@ get_rootfs() {
     else
       curl --fail --location --show-error --progress-bar --proto-redir =https "$ROOTFS_URL" -o "$ROOTFS_FILE" || rc=$?
     fi
-    if [[ "$(sha256_of "$ROOTFS_FILE" 2>/dev/null)" == "$want" ]]; then
-      echo "== Telechargement termine et verifie (tentative $attempt) : $ROOTFS_FILE"
+    # curl --fail : rc==0 = transfert complet ; 404 = rc 22, immediat.
+    if (( rc == 0 )); then
+      echo "== Telechargement termine (tentative $attempt) : $ROOTFS_FILE"
       break
+    fi
+    if (( rc == 22 )); then
+      die "Le serveur repond 404 pour $ROOTFS_URL : la release rootfs-v${PORT_VERSION} n'existe pas encore (le workflow build-rootfs n'a pas publie de rootfs pour cette version), ou l'URL est fausse. Solutions : lancer le workflow build-rootfs du depot (tag rootfs-v${PORT_VERSION}), ou telecharger le .tar.gz et relancer avec : sudo bash install.sh --rootfs ~/MyFiles/Downloads/<archive>.tar.gz"
     fi
     after="$(stat -c %s "$ROOTFS_FILE" 2>/dev/null || echo 0)"
     if (( after > before )); then
@@ -335,8 +303,6 @@ get_rootfs() {
     (( attempt >= 60 )) && die "Telechargement incomplet apres 60 tentatives ($after octets conserves dans $ROOTFS_FILE). Relancez la meme commande pour continuer la reprise."
     sleep 3
   done
-  ROOTFS_SHA256="$want"
-  state_set ROOTFS_SHA256 "$ROOTFS_SHA256"
 }
 get_rootfs
 
@@ -634,7 +600,7 @@ mkdir -p "$MNT/var/lib/astra-cm1406" "$MNT/etc/astra-cm1406"
   echo "date=$(date -u +%FT%TZ)"
   echo "kernel_chromeos=$KVER"
   echo "rootfs=$ROOTFS_NAME"
-  echo "rootfs_sha256=${ROOTFS_SHA256:-inconnu}"
+  echo "rootfs_bytes=$(stat -c %s "$ROOTFS_FILE" 2>/dev/null || echo inconnu)"
   echo "partuuid=$ROOT_PARTUUID"
 } > "$MNT/var/lib/astra-cm1406/installed.txt"
 echo "$KVER" > "$MNT/etc/astra-cm1406/install-kernel.txt"

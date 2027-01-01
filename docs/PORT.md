@@ -81,10 +81,11 @@ ChromeOS ré-signé**, seuls les pilotes utilisateurs changent :
 
 Intégration : le builder CI (`tools/permux_gpu.py`, appelé par
 `embed_gpu()` dans `make-rootfs.py`) télécharge les `.deb` depuis le
-dépôt APT permux (`apt.permux.qd.je`, suite `trixie`), vérifie les
-SHA256, extrait (ar + tar.xz/gz, zstd si dispo) et complète les
-bibliothèques d'exécution Debian manquantes (`libvulkan1`, `libva2`,
-`libva-drm2`, `libdisplay-info2`). Piège du dépôt permux (terrain
+dépôt APT permux (`apt.permux.qd.je`, suite `trixie`) et les extrait
+(ar + tar.xz/gz, zstd si dispo), puis complète les bibliothèques
+d'exécution Debian manquantes (`libvulkan1`, `libva2`, `libva-drm2`,
+`libdisplay-info2`). Aucune vérification de hache des paquets
+(terrain 38, demande utilisateur). Piège du dépôt permux (terrain
 37b) : son index échappe les `_` des `Filename` en `\_` et liste deux
 versions par paquet — les URLs doivent être déséchappées et la
 version la plus élevée choisie (comparaison Debian), sinon le
@@ -332,9 +333,9 @@ modules correspondants ne sont pas sur la clé.
    s'alarmer des absences voulues.
    Terrain 17 (installation de 0 optimisée, connexion faible de
    l'utilisateur) : `get_rootfs()` détecte un tarball local déjà
-   présent (dépôt, dossier courant, Téléchargements ChromeOS, vérifié
-   par le `.sha256` adjacent via comparaison de hash — `sha256sum -c`
-   échouait hors du dossier) → **zéro téléchargement** ; sinon boucle
+   présent (dépôt, dossier courant, Téléchargements ChromeOS ;
+   terrain 38 : utilisé tel quel, sans vérification de hache) →
+   **zéro téléchargement** ; sinon boucle
    de reprise **automatique** (max 60 tentatives, abandon seulement
    après 5 échecs sans progrès ; le partiel reste dans
    `/var/tmp/astra-cm1406-install/download/` entre tentatives et entre
