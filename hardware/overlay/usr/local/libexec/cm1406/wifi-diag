@@ -35,7 +35,13 @@ fi
 echo "--- modprobe.d upstream Astra (astra-wifi.conf, s'il existe)"
 grep -H . /etc/modprobe.d/astra-wifi.conf 2>/dev/null || echo "(absent)"
 echo "--- MAC randomisee au scan (conf NM)"
-grep -rh '^wifi.scan-rand-mac-address' /etc/NetworkManager/conf.d/ 2>/dev/null || echo "(defaut NM)"
+grep -H '^wifi.scan-rand-mac-address' /etc/NetworkManager/conf.d/*.conf 2>/dev/null || echo "(defaut NM)"
+if [[ -n "$WLAN" && -r "/sys/class/net/$WLAN/perm_address" ]]; then
+  PERM="$(cat "/sys/class/net/$WLAN/perm_address")"
+  CUR="$(cat "/sys/class/net/$WLAN/address" 2>/dev/null)"
+  echo "--- MAC $WLAN : permanente=$PERM actuelle=$CUR"
+  [[ "$PERM" != "$CUR" ]] && echo "[!] MAC actuelle differente de la permanente : randomisation encore active (le =yes l'emporte sur zz-cm1406.conf ?)"
+fi
 echo "--- groupes de l'utilisateur regulier + regles polkit (terrain 42)"
 REGUSER="$(awk -F: '$3 >= 1000 && $3 < 65534 { print $1; exit }' /etc/passwd)"
 [[ -n "$REGUSER" ]] && id "$REGUSER" 2>/dev/null || echo "(utilisateur regulier introuvable)"
@@ -43,7 +49,11 @@ ls /etc/polkit-1/rules.d/ 2>/dev/null || echo "(pas de regles polkit)"
 echo "--- journal NetworkManager (scan/supplicant/erreurs)"
 grep -iE "scan|supplicant|regdom|country|error|fail|unavailable|${WLAN:-wlan0}" /var/log/astra/network.log /var/log/astra/wpa-supplicant.log 2>/dev/null | tail -n 35 || echo "(journal NM illisible/absent)"
 echo "--- etat d'association (wpa_cli status : wpa_state=COMPLETED si associe)"
-command -v wpa_cli >/dev/null 2>&1 && wpa_cli -i "${WLAN:-wlan0}" status 2>/dev/null || echo "(wpa_cli indisponible)"
+if command -v wpa_cli >/dev/null 2>&1; then
+  wpa_cli -i "${WLAN:-wlan0}" status 2>/dev/null || echo "(wpa_cli present mais interface de controle injoignable : le scan force ci-dessous passe par NM)"
+else
+  echo "(wpa_cli absent)"
+fi
 echo "--- erreurs d'association recentes (journal NM)"
 grep -iE 'assoc|auth|deauth|4way|handshake|MIC|disconnect|fail' /var/log/astra/network.log /var/log/astra/wpa-supplicant.log 2>/dev/null | tail -n 20 || true
 echo "--- profils Wi-Fi enregistres (keyfiles NM)"
@@ -73,23 +83,36 @@ echo "--- domaine vu par le noyau (dmesg cfg80211, dernieres lignes)"
 dmesg 2>/dev/null | grep -iE 'cfg80211|regulatory' | tail -n 15 || echo "(aucune ligne cfg80211 dans dmesg)"
 
 echo "--- scan force sur ${WLAN:-?} (peut prendre ~15 s)"
-SCAN_N=0; BEST=""
+SCAN_N=0; BEST=""; SCAN_OK=0
 if [[ -n "$WLAN" ]] && command -v iw >/dev/null 2>&1; then
   scan="$(timeout 30 iw dev "$WLAN" scan 2>/dev/null || true)"
   SCAN_N="$(printf '%s\n' "$scan" | grep -c '^BSS ' || true)"
   BEST="$(printf '%s\n' "$scan" | grep 'signal:' | sort -t' ' -k2 -n -r | head -n 1 | sed 's/^ *//')"
   echo "reseaux vus : $SCAN_N ; plus fort signal : ${BEST:-aucun}"
+  SCAN_OK=1
   printf '%s\n' "$scan" | grep -E 'freq:|signal:|SSID:' | head -n 45 || true
-elif [[ -n "$WLAN" ]] && command -v wpa_cli >/dev/null 2>&1; then
-  echo "(iw absent : scan via wpa_cli, quelques secondes...)"
+elif [[ -n "$WLAN" ]] && command -v nmcli >/dev/null 2>&1; then
+  echo "(iw absent : scan via NetworkManager, quelques secondes...)"
+  res="$(timeout 40 nmcli -t -f SSID,SIGNAL dev wifi list --rescan yes 2>/dev/null || true)"
+  if [[ -n "$res" ]]; then
+    SCAN_OK=1
+    SCAN_N="$(printf '%s\n' "$res" | grep -c ':' || true)"
+    echo "reseaux vus (NM) : $SCAN_N"
+    printf '%s\n' "$res" | head -n 45 || true
+  else
+    echo "(scan NM sans resultat : interface occupee ou pilote muet)"
+  fi
+elif [[ -n "$WLAN" ]] && command -v wpa_cli >/dev/null 2>&1 && [[ "$(wpa_cli -i "$WLAN" ping 2>/dev/null)" == "PONG" ]]; then
+  echo "(iw/nmcli indisponibles : scan via wpa_cli, quelques secondes...)"
   wpa_cli -i "$WLAN" scan >/dev/null 2>&1 || true
   sleep 6
   res="$(wpa_cli -i "$WLAN" scan_results 2>/dev/null || true)"
+  SCAN_OK=1
   SCAN_N="$(printf '%s\n' "$res" | grep -cE '^[0-9a-fA-F]{2}:' || true)"
   echo "reseaux vus : $SCAN_N"
   printf '%s\n' "$res" | head -n 45 || true
 else
-  echo "(scan impossible : pas d'interface wlan, ni iw ni wpa_cli)"
+  echo "(scan impossible a mesurer : ni iw, ni nmcli, ni wpa_cli joignable)"
 fi
 
 echo
@@ -114,6 +137,10 @@ if [[ -z "$WLAN" ]]; then
   fi
 elif [[ $blocked -eq 1 ]]; then
   echo "RFKILL encore bloque malgre le service : relancez-le (sudo /usr/local/libexec/cm1406/wifi-unblock), sinon blocage dur de l'EC (redemarrage a froid)."
+elif [[ "$SCAN_OK" != "1" ]]; then
+  echo "SCAN IMPOSSIBLE A MESURER (ni iw, ni NM, ni wpa_cli joignable) : aucun verdict"
+  echo "materiel/regdom ne peut etre tranche ici. La liste des reseaux dans les"
+  echo "Reglages -> Reseau fait foi pour le scan reel."
 elif [[ "$SCAN_N" == "0" ]]; then
   REG=""
   command -v iw >/dev/null 2>&1 && REG="$(iw reg get 2>/dev/null | sed -n 's/.*country \([[:alnum:]]*\).*/\1/p' | head -n1)"

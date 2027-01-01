@@ -421,6 +421,22 @@ class TestWifiOverlay(unittest.TestCase):
         diag = (ov / "usr/local/libexec/cm1406/wifi-diag").read_text()
         self.assertIn("polkit-1/rules.d", diag)
 
+    def test_terrain43_late0_groupes_et_diag_scan(self):
+        # Terrain 43 : Late>0 dans astra-init (one.rs amont) attend
+        # /run/astra-desktop (+ N s) ; les groupes doivent etre poses
+        # en vague initiale (Late=0), avant la session — les groupes
+        # effectifs d'un processus sont figes a l'ouverture de sa
+        # session. wifi-diag : fichiers conf.d nommes, MAC permanente
+        # vs actuelle, scan via nmcli quand wpa_cli est injoignable.
+        ov = ROOT / "hardware/overlay"
+        svc = (ov / "System/Library/Astra/services/"
+               "cm1406-groups.service").read_text()
+        self.assertIn("Late=0", svc)
+        diag = (ov / "usr/local/libexec/cm1406/wifi-diag").read_text()
+        self.assertIn("perm_address", diag)
+        self.assertIn("dev wifi list", diag)
+        self.assertIn("SCAN_OK", diag)
+
     def test_terrain39_wifi_backlight_sleep(self):
         # Terrain 39 : demasquage qui lance supplicant (astra-init ne
         # demarre que les services connus au boot), module EC du

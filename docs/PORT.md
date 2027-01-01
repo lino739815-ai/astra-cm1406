@@ -643,6 +643,24 @@ modules correspondants ne sont pas sur la clé.
    active / groupes `users`+`netdev`) ; `wifi-diag` affiche groupes
    et règles polkit. Sur une installation existante : les trois
    fichiers + `zz-cm1406.conf` à jour, puis redémarrage.
+   Terrain 43 : la sémantique de `Late` (lue dans
+   `crates/init/src/one.rs` amont) — une unité `Late>0` ne démarre
+   qu'après la présence de `/run/astra-desktop` (+ `Late` secondes) ;
+   `Late=0` est la vague initiale. Le `cm1406-groups` du terrain 42
+   était en `Late=2`, donc après la session de bureau, alors que les
+   groupes effectifs d'un processus sont figés à l'ouverture de sa
+   session : course perdue possible avec la session ouverte par
+   `astrad`. Passé en `Late=0` (la règle polkit 49 reste le filet
+   via la détection de session elogind). `wifi-diag` est durci sur
+   constats terrain : le grep scan-rand affiche les noms de fichiers
+   (le `=yes` est `/etc/NetworkManager/conf.d/astra.conf` amont ;
+   notre `zz-…=no` l'emporte lexicalement depuis le terrain 6) et
+   compare MAC permanente (`perm_address`) et actuelle ; le scan de
+   secours passe par `nmcli dev wifi list` (`iw` absent du rootfs
+   publié) — le socket de contrôle `wpa_cli` injoignable faisait
+   conclure à tort à un scan vide ; le verdict distingue « scan
+   mesuré vide » de « scan non mesurable ». Rappel : après un ajout
+   manuel de groupes, il faut rouvrir la session.
 8. Son : sortie haut-parleurs, volume F13/F14 ; casque (jack) :
    choisir « Headphones » dans Réglages → Son (routage codec
    automatique, terrain 40 ; `audio-route headphone` reste possible
