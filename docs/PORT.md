@@ -183,7 +183,29 @@ découvert dans `amixer scontrols`, borné à son maximum) et
 resynchronise le volume du nœud (`wpctl set-volume`) pour que
 l'OSD reflète le gain réel. `audio-route` continue de rappliquer
 la borne 22 du haut-parleur à chaque changement de route
-(terrain 39, inchangé).
+(terrain 39, inchangé). (L'échec du premier essai terrain 49 sur
+le stick était un artefact de déploiement : le gardien avait
+démarré une minute *avant* le téléchargement du nouveau fichier,
+donc tournait sur l'ancien code — `stat` du fichier contre
+`lstart` du processus tranche ce genre de doute. Une hypothèse
+49b « le poll gelait la boucle » a été réfutée sur place : aucun
+enfant bloqué, `wpctl status` répond en rc=0 immédiat.)
+
+**Terrain 50 — repli quand WirePlumber n'a aucun sink par défaut.**
+Constat terrain (sortie `wpctl status` complète) : aucun sink
+n'est étoilé et « Default Configured Devices » est vide — l'état
+WirePlumber frais n'a pas de défaut. Le parseur terrain 48 est
+innocent (les lignes réelles `49. Speakers [vol: 1.00]` matchent),
+mais faute d'étoile le poll ne journalisait jamais de route et la
+resynchronisation de volume `wpctl set-volume` du terrain 49 ne
+visait aucun sink. Correctif : sans étoile, le poll retombe sur
+la route du jack (haut-parleur sinon, comme au boot via
+`audio-route`), et la resynchronisation vise le sink de la route
+active. Reste ouvert, en diagnostic : à chaque F13/F14 le shell
+réécrit le volume du nœud (retour observé à 1.00) et PipeWire
+resynchronise le mixer ALSA dessus, écrasant le gain matériel du
+gardien (le contrôle « Speaker Playback Volume » revient à 2
+après chaque appui, alors qu'il tient 20 tout seul sans appui).
 
 ## Mises à jour — le piège
 

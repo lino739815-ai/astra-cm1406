@@ -517,6 +517,21 @@ class TestWifiOverlay(unittest.TestCase):
         self.assertIn("Speaker Playback Volume", watch)
         self.assertIn("def volume_step", watch)
 
+    def test_terrain50_repli_sans_sink_defaut(self):
+        # Terrain 50 : sur le stick, wpctl status ne montre aucun
+        # sink etoile (WirePlumber frais, Default Configured
+        # Devices vide) -> le poll terrain 48 ne journalisait
+        # jamais de route et la resynchro volume terrain 49 ne
+        # visait aucun sink. Repli : route du jack / haut-parleur
+        # pour le poll, sink de la route active pour la resynchro.
+        # (La tentative 49b « poll gele » a ete refutee sur le
+        # stick : aucun enfant bloque, wpctl rc=0 immediat.)
+        ov = ROOT / "hardware/overlay"
+        watch = (ov / "usr/local/libexec/cm1406/audio-gui-watch").read_text()
+        self.assertIn('if not sink and sinks:', watch)
+        self.assertIn('last_route == "headphone"', watch)
+        self.assertIn("sinks.get(dname)", watch)
+
     def test_terrain39_wifi_backlight_sleep(self):
         # Terrain 39 : demasquage qui lance supplicant (astra-init ne
         # demarre que les services connus au boot), module EC du
