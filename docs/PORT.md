@@ -86,14 +86,15 @@ pour le Mali-G57 :
 La carte est `mt8189_rt5650` (codec RT5650 sur SoC MT8189). Debian apporte
 PipeWire/WirePlumber/ALSA ; l'overlay ajoute le profil UCM `mt8189_rt5650`
 et les règles WirePlumber (48 kHz S16LE forcé) repris du port Arch, où ils
-ont été établis sur l'appareil. Terrain 29 : l'ACP ne propose jamais le
-profil HiFi/UCM sur cette carte (`EnumProfile` = `off`/`pro-audio`
-seulement, même avec `auto-profile=true`) — comme le port Arch, on force
-`pro-audio` et le routage UCM est appliqué à la main au démarrage
-(`cm1406-audio`). Terrain 30 : la méthode complète du port Arch est
-portée (profil de session, volumes, bascule jack — voir ci-dessous).
-Reste à valider sur l'appareil (sortie haut-parleur, jack, droits
-evdev de l'utilisateur Astra).
+ont été établis sur l'appareil. Terrain 36 (alignement sur permux,
+Debian pour CM1406) : l'UCM est réécrit avec un `BootSequence` qui route
+les front ends dès le chargement (le probing ACP n'échoue plus, le
+profil HiFi natif survit), bascule casque/micro par `JackControl` ALSA,
+HDMI/DP déclarés seulement si le driver expose leurs jacks. Toute la
+pile manuelle des terrains 29–35 (pro-audio forcé, routage alsaucm,
+superviseur de session) est supprimée. Reste à valider sur l'appareil
+(profil HiFi exposé par WirePlumber, son, bascule casque si le noyau
+6.6 expose les JackControl).
 
 ## Mises à jour — le piège
 
@@ -518,6 +519,28 @@ modules correspondants ne sont pas sur la clé.
    PATH d'astra-init inconnu), ligne de lancement journalisee AVANT
    exec, et ligne « outils: » au demarrage (command -v + PATH) pour
    trancher au prochain boot si un binaire manque.
+   Terrain 36 (alignement sur permux — arret de la pile manuelle) :
+   etude du projet permux (Debian pour CM1406/tarkin, Wi-Fi et son
+   fonctionnels). Leur UCM explique notre panne « profil HiFi jamais
+   expose » : les front ends doivent etre routes AVANT le probing ACP
+   (BootSequence du fichier `mt8189_rt5650.conf` : mux DAC, I2SOUT
+   DL0/DL1, UL0/UL1, volumes materiels bornes), sinon chaque PCM
+   refuse l'ouverture et PipeWire laisse tomber tout le profil.
+   Bascule casque/micro par JackControl ALSA (priorites,
+   ConflictingDevice), HDMI/DP seulement si les controls existent.
+   Adoption : UCM permux dans l'overlay (valeurs `Channel Switch` en
+   "1,1" pour le driver ChromeOS 6.6, celui de permux utilisant des
+   booleens simples), WirePlumber reduit a la regle 48 kHz S16LE,
+   suppression des services/scripts des terrains 29-35
+   (`cm1406-audio`, `cm1406-audio-session`, `audio-profile`,
+   `audio-jack`, `audio-route`). Wi-Fi : permux = Debian stock
+   (NetworkManager, firmware-mediatek, regulatory.db upstream via
+   alternatives car la signature Debian est rejetee) ; notre pile
+   NM + supplicant + firmwares ChromeOS est equivalente et validee
+   (terrains 25/27) — rien a changer. Validation terrain en attente :
+   `amixer controls | grep -i jack` (les JackControl existent-ils
+   sous le noyau 6.6 ?), `alsaucm list _devices/HiFi`, puis profil
+   HiFi + son + casque apres reboot.
    Terrain 26 (retour terrain : CLI OK, GUI KO) : `nmcli dev wifi
    connect` active la connexion, mais depuis les Paramètres/
    l'assistant, la connexion échoue toujours. Hypothèse directrice :
