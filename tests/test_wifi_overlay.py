@@ -563,6 +563,19 @@ class TestWifiOverlay(unittest.TestCase):
         self.assertIn(r'":\s*values=(\d+)"', watch)
         self.assertNotIn(r'r"values=(\d+)"', watch)
 
+    def test_terrain53_kbdlight_toggle_pleine_puissance(self):
+        # Terrain 53 : sur le stick, F8 cycles par le gardien
+        # (lectures sysfs 70 -> 35 -> 70 -> 100 -> 0) au lieu du
+        # va-et-vient 0 <-> 100 % d'origine (astrad amont :
+        # sysboard bascule 0/1, astrad ecrit v*max). Le gardien
+        # minant le SETTLE de 250 ms sans reponse d'astrad,
+        # son TOGGLE redevient 0 <-> 1.0 ; UP/DOWN gardent les
+        # paliers (0, 0.35, 0.7, 1.0).
+        ov = ROOT / "hardware/overlay"
+        kbd = (ov / "usr/local/libexec/cm1406/kbdlight").read_text()
+        self.assertIn("nxt = 0.0 if level > 0.5 else 1.0", kbd)
+        self.assertIn("LEVELS = (0.0, 0.35, 0.7, 1.0)", kbd)
+
     def test_terrain39_wifi_backlight_sleep(self):
         # Terrain 39 : demasquage qui lance supplicant (astra-init ne
         # demarre que les services connus au boot), module EC du

@@ -259,6 +259,20 @@ Les terrains 49 à 52 sont fusionnés sur `main` (PR #57, #59, #60,
 (49b, hypothèse « poll gelé ») reste fermée sans fusion, réfutée
 sur le stick.
 
+**Terrain 53 — F8 redevient un interrupteur 0 ↔ 100 %.** Constat
+terrain (lectures sysfs `/sys/class/leds/chromeos::kbd_backlight`
+`brightness`, max = 100, entre appuis F8 uniques) : 70 → 35 → 70
+→ 100 → 0 — le gardien `kbdlight` cycle par paliers
+(0/35/70/100 %) à chaque F8, faute de réponse d'`astrad` dans son
+délai de 250 ms. Le comportement d'origine (AstraOS amont :
+`sysboard` bascule un état interne 0/1, `astrad` écrit
+`v × max_brightness`) est un va-et-vient direct éteint ↔ pleine
+puissance. Correctif dans `kbdlight` : le TOGGLE suit
+`< seuil 0.5 → 1.0` sinon `0.0`, comme l'amont ; les touches
+UP/DOWN gardent leurs paliers. Si `astrad` répond un jour dans le
+délai, le gardien s'efface toujours (son `read_level` comparé) —
+et son va-et-vient produit le même résultat que celui d'`astrad`.
+
 ## Mises à jour — le piège
 
 `astra-update` et le crochet postinstaleurs du noyau Debian appellent
