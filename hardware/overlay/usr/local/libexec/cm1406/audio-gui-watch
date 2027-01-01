@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""CM1406 — pont entre les Reglages Astra (page Son) et le routage codec.
+
+La page Son d'AstraOS (sysboard, speak.rs) choisit la sortie via
+wpctl/pactl dans la session utilisateur. En pro-audio force
+(terrain 39), chaque PCM est un noeud PipeWire distinct : changer de
+sortie dans les Reglages change le sink PAR DEFAUT, mais le codec ne
+route que ce que alsaucm lui dit (audio-route, terrain 29). Ce gardien
+(service root cm1406-audio-gui) surveille le sink par defaut via
+pactl (session PulseAudio de l'utilisateur, lue en runuser) et
+applique la route codec des qu'il change ; il ecoute aussi
+l'evenement evdev SW_HEADPHONE_INSERT pour basculer quand on branche
+le casque, comme un portable normal. L'utilisateur ne touche jamais
+un terminal pour le son. Log : /var/log/astra/cm1406-audio-gui.log.
+Pur stdlib.
+"""
+import glob
+import os
+import pwd
+import select
+import struct
+import subprocess
+import time
+
+ROUTE = "/usr/local/libexec/cm1406/audio-route"
+LOG = "/var/log/astra/cm1406-audio-gui.log"
+EV_SW = 0x05
+SW_HEADPHONE_INSERT = 0x02
+EVENT = struct.Struct("llHHI")  # timeval, type, code, value (64 bits)
+SPK_NODE = "pro-output-0"
+HP_NODE = "pro-output-1"
+SPK_SINK = "alsa_output.platform-soc_sound.pro-output-0"
+HP_SINK = "alsa_output.platform-soc_sound.pro-output-1"
+
+_log = None
+
+
+def log(msg):
+    global _log
+    if _log is None:
+        try:
+            os.makedirs(os.path.dirname(LOG), exist_ok=True)
+            _log = open(LOG, "a", buffering=1)
+        except OSError:
+            _log = False
+    line = f"{time.strftime('%F %T')} audio-gui: {msg}"
+    if _log:
+        _log.write(line + "\n")
+    print(line, flush=True)
+
+
+def sessions():
+    """Sessions PulseAudio : (uid, user, home, socket) via /run/user/*/pulse/native."""
+    out = []
+    for sock in sorted(glob.glob("/run/user/*/pulse/native")):
+        try:
+            uid = int(sock.split("/")[3])
+            pw = pwd.getpwuid(uid)
+        except (ValueError, KeyError, IndexError):
+            continue
+        out.append((uid, pw.pw_name, pw.pw_dir, sock))
+    return out
+
+
+def pactl(sess, *args):
+    uid, user, home, sock = sess
+    env = ["env", f"PULSE_SERVER=unix:{sock}",
+           f"XDG_RUNTIME_DIR=/run/user/{uid}", f"HOME={home}"]
+    try:
+        r = subprocess.run(["runuser", "-u", user, "--", *env, "pactl", *args],
+                           capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def route_for(sink):
+    """Sink par defaut GUI -> route codec (noms pro-audio du terrain 39)."""
+    s = sink.lower()
+    if sink.endswith(HP_NODE) or "headphone" in s:
+        return "headphone"
+    if sink.endswith(SPK_NODE) or "speaker" in s:
+        return "speaker"
+    return None
+
+
+def apply_route(mode, why):
+    try:
+        r = subprocess.run([ROUTE, mode], capture_output=True, text=True,
+                           timeout=60)
+        out = (r.stdout or r.stderr).strip().splitlines()
+        log(f"route {mode} appliquee ({why}) : {out[-1] if out else 'ok'}")
+    except (OSError, subprocess.SubprocessError) as e:
+        log(f"route {mode} ({why}) : echec {e}")
+    return mode
+
+
+def open_inputs(fds):
+    for p in sorted(glob.glob("/sys/class/input/event*")):
+        node = "/dev/input/" + os.path.basename(p)
+        try:
+            if any(os.readlink(f"/proc/self/fd/{fd}") == node
+                   for fd in list(fds)
+                   if os.path.exists(f"/proc/self/fd/{fd}")):
+                continue
+        except OSError:
+            pass
+        try:
+            name = open(os.path.join(p, "device", "name")).read().strip()
+        except OSError:
+            name = ""
+        try:
+            fd = os.open(node, os.O_RDONLY | os.O_NONBLOCK)
+        except OSError:
+            continue
+        fds[fd] = name
+        log(f"ecoute {name or node}")
+    return fds
+
+
+def main():
+    log("demarrage (pont Reglages -> routage codec)")
+    fds = open_inputs({})
+    bufs = {fd: b"" for fd in fds}
+    last_route = None
+    last_poll = 0.0
+    while True:
+        ready = []
+        if fds:
+            try:
+                ready, _, _ = select.select(list(fds), [], [], 1.0)
+            except (OSError, ValueError):
+                time.sleep(0.5)
+        else:
+            time.sleep(1.0)
+        # Evenements jack evdev.
+        for fd in ready:
+            try:
+                data = os.read(fd, 4096)
+            except OSError:
+                continue
+            if not data:
+                continue
+            bufs[fd] = bufs.get(fd, b"") + data
+            while len(bufs[fd]) >= EVENT.size:
+                chunk, bufs[fd] = bufs[fd][:EVENT.size], bufs[fd][EVENT.size:]
+                _sec, _usec, etype, code, value = EVENT.unpack(chunk)
+                if etype != EV_SW or code != SW_HEADPHONE_INSERT:
+                    continue
+                mode = "headphone" if value else "speaker"
+                log(f"jack {'branche' if value else 'retire'} -> route {mode}")
+                last_route = apply_route(mode, "jack")
+                sink = HP_SINK if value else SPK_SINK
+                for sess in sessions():
+                    pactl(sess, "set-default-sink", sink)
+        # Defaut choisi dans les Reglages (poll 1/s).
+        now = time.monotonic()
+        if now - last_poll >= 1.0:
+            last_poll = now
+            fds = open_inputs(fds)
+            for fd in fds:
+                bufs.setdefault(fd, b"")
+            for sess in sessions():
+                sink = pactl(sess, "get-default-sink")
+                mode = route_for(sink) if sink else None
+                if mode and mode != last_route:
+                    last_route = apply_route(mode, f"defaut Reglages {sink}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

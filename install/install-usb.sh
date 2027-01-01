@@ -537,19 +537,25 @@ else
   echo "[!] hardware/overlay absent du clone : overlay du tarball rootfs conserve tel quel." >&2
 fi
 
-# Terrain 16 (demande utilisateur) : l'installation DE 0 masque la carte
-# Wi-Fi par defaut (meme traitement que scripts/terminal-mode.sh) :
-# l'assistant ne voit aucune carte, ne bloque plus sur la connexion,
-# et le terminal est accessible des le 1er demarrage. Annulation :
-# scripts/fix-wifi.sh. Opt-out pour retrouver l'installation classique :
-# CM1406_UNMASK_WIFI=1 avant de lancer install.sh.
+# Terrain 40 (demande utilisateur : tout par les Reglages, rien par le
+# terminal) : l'installation de 0 ne masque PLUS la carte Wi-Fi par
+# defaut. L'assistant amont ne piege plus personne : sans reseau, le
+# bouton "Plus tard" apparait apres 30 s sur la page Wi-Fi (setup.rs,
+# ALONE=30) et la connexion se fait ensuite dans les Reglages.
+# L'ancien masquage mode terminal (terrain 16) reste disponible via
+# CM1406_MASK_WIFI=1 ; CM1406_UNMASK_WIFI=1 est toujours accepte
+# (compat, c'est le defaut).
 MASK_WIFI=0
-if (( DRY_RUN )); then
-  echo "== [dry-run] carte Wi-Fi serait masquee (blacklist mt7925e, pas de supplicant)."
-elif [[ "${CM1406_UNMASK_WIFI:-0}" == "1" ]]; then
-  echo "== CM1406_UNMASK_WIFI=1 : carte Wi-Fi NON masquee (installation classique)."
-else
+if [[ "${CM1406_MASK_WIFI:-0}" == "1" ]]; then
   MASK_WIFI=1
+fi
+if (( DRY_RUN )); then
+  if (( MASK_WIFI )); then
+    echo "== [dry-run] carte Wi-Fi serait masquee (CM1406_MASK_WIFI=1 : blacklist mt7925e, pas de supplicant)."
+  else
+    echo "== [dry-run] carte Wi-Fi presente des l'installation (assistant + Reglages GUI, terrain 40)."
+  fi
+elif (( MASK_WIFI )); then
   rm -f "$MNT/System/Library/Astra/services/wpa-supplicant.service"
   mkdir -p "$MNT/etc/modprobe.d" "$MNT/etc/NetworkManager/conf.d"
   printf '%s\n' "# Mode terminal (terrain 16) : carte Wi-Fi masquee des l'installation de 0." \
@@ -560,8 +566,10 @@ else
   printf '%s\n' "# Mode terminal (terrain 16) : Wi-Fi non gere par NetworkManager." \
     "[keyfile]" "unmanaged-devices=interface-name:wlan*,interface-name:wl*" \
     > "$MNT/etc/NetworkManager/conf.d/zz-cm1406-terminal.conf"
-  echo "== Carte Wi-Fi MASQUEE pour le 1er demarrage (terminal accessible ; fix-wifi.sh pour demasquer)."
+  echo "== Carte Wi-Fi MASQUEE (CM1406_MASK_WIFI=1) pour le 1er demarrage (terminal accessible ; fix-wifi.sh pour demasquer)."
   echo "== Apres le 1er demarrage, activer le Wi-Fi depuis un terminal Astra : sudo /usr/local/libexec/cm1406/cm1406-wifi-unmask"
+else
+  echo "== Carte Wi-Fi presente des l'installation : association via l'assistant ou les Reglages, aucun terminal requis."
 fi
 
 if (( DRY_RUN )); then
