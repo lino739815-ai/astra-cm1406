@@ -424,6 +424,18 @@ else
   mark_done extract
 fi
 
+# Terrain 46 : les tarballs anciens (empaquetes avant --owner=0) et
+# l'extraction peuvent livrer des repertoires de premier niveau
+# appartenant a l'utilisateur du builder (constat appareil : /etc
+# owned by 1000 -> polkitd refuse de charger ses regles,
+# canonicalisation 'unsafe path transition', et le join Wi-Fi des
+# Reglages est refuse). On impose root:root sur l'inode des
+# repertoires standard de l'image (non recursif : les fichiers
+# conservent leurs proprietaires de paquet).
+for d in etc usr var boot root home srv opt mnt media tmp System; do
+  [[ -d "$MNT/$d" && ! -L "$MNT/$d" ]] && chown root:root "$MNT/$d" 2>/dev/null || true
+done
+
 # --- Modules et firmwares ChromeOS, fstab, marqueurs -------------------------
 # Firmware MT7925 : ChromeOS ne fournit pas toujours les 3 blobs que le
 # pilote mt7925e demande sous leurs noms linux-firmware (constat du port

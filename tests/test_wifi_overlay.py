@@ -463,6 +463,22 @@ class TestWifiOverlay(unittest.TestCase):
         self.assertIn("Late=0", svc)
         self.assertIn("Restart=always", svc)
 
+    def test_terrain46_etc_root_owned(self):
+        # Terrain 46 : sur l'appareil, /etc appartenait a l'utilisateur
+        # (uid 1000) -> polkitd refuse la canonicalisation de
+        # /etc/polkit-1 ('unsafe path transition' au journal), aucune
+        # regle chargee, pkcheck rc=2, join Wi-Fi GUI refuse malgre
+        # polkitd tournant (terrain 45). Garantie root:root non
+        # recursive sur les repertoires de premier niveau, a
+        # l'installation comme dans le builder ; wifi-diag signale.
+        inst = (ROOT / "install/install-usb.sh").read_text()
+        self.assertIn("chown root:root", inst)
+        mk = (ROOT / "tools/make-rootfs.py").read_text()
+        self.assertIn("os.chown(_p, 0, 0)", mk)
+        ov = ROOT / "hardware/overlay"
+        diag = (ov / "usr/local/libexec/cm1406/wifi-diag").read_text()
+        self.assertIn("stat -c %U /etc", diag)
+
     def test_terrain39_wifi_backlight_sleep(self):
         # Terrain 39 : demasquage qui lance supplicant (astra-init ne
         # demarre que les services connus au boot), module EC du

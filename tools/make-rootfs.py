@@ -513,6 +513,21 @@ def transform_root(root, overlay, version):
     strip_debian_kernel(root)
     sanitize(root)
     apply_overlay(root, overlay, version)
+    # Terrain 46 : repertoires de premier niveau en root:root dans
+    # l'arbre transforme (l'installeur fait de meme apres extraction,
+    # cf. install-usb.sh). Constat appareil : /etc owned by 1000 ->
+    # polkitd refuse de charger ses regles (canonicalisation
+    # 'unsafe path transition'). Sans root, chown echoue : simple
+    # avertissement (pack_rootfs force --owner=0 de toute facon).
+    for _name in ("etc", "usr", "var", "boot", "root", "home", "srv",
+                  "opt", "mnt", "media", "tmp", "System"):
+        _p = os.path.join(root, _name)
+        if os.path.isdir(_p) and not os.path.islink(_p):
+            try:
+                os.chown(_p, 0, 0)
+            except PermissionError:
+                log(f"   [warn] terrain 46 : chown root:root {_name} impossible sans privilege (pack --owner=0 compensera)")
+                break
     errors, warns = verify_root(root)
     for w in warns:
         log(f"   [warn] {w}")

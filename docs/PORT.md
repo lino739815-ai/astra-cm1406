@@ -680,6 +680,23 @@ modules correspondants ne sont pas sur la clé.
    `polkitd --no-debug` au boot comme `dbus` — les règles des
    terrains 42 (`49-cm1406-nm.rules`) et amont (`50-astra.rules`)
    s'appliquent alors réellement.
+   Terrain 46 : la cause profonde — sur l'appareil, `/etc`
+   appartient à l'utilisateur (uid 1000) au lieu de root (relevé
+   dans le journal : `Detected unsafe path transition /etc (owned
+   by 1000) -> /etc/polkit-1 (owned by root)`). La canonicalisation
+   sécurisée de `polkitd` refuse alors `/etc/polkit-1` : les règles
+   ne sont pas chargées, la politique par défaut (`auth_admin`)
+   s'applique (`pkcheck` en `rc=2` malgré `polkitd` tournant,
+   terrain 45), aucun agent ne peut répondre (pas de session
+   elogind pour le bureau) → join refusé avant le supplicant. Le
+   tarball actuel force `--owner=0` à l'empaquetage, mais les
+   tarballs anciens et l'extraction ne garantissaient pas les
+   propriétaires des répertoires de premier niveau : l'installeur
+   impose désormais `root:root` sur ces répertoires après
+   extraction (non récursif), le builder de même dans
+   `transform_root`, et `wifi-diag` signale un `/etc` non-root.
+   Sur une clé existante : `chown root:root /etc` + relancer
+   `polkitd` (le service du terrain 45 le redémarre).
 8. Son : sortie haut-parleurs, volume F13/F14 ; casque (jack) :
    choisir « Headphones » dans Réglages → Son (routage codec
    automatique, terrain 40 ; `audio-route headphone` reste possible
