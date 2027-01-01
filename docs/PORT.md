@@ -661,6 +661,13 @@ modules correspondants ne sont pas sur la clé.
    conclure à tort à un scan vide ; le verdict distingue « scan
    mesuré vide » de « scan non mesurable ». Rappel : après un ajout
    manuel de groupes, il faut rouvrir la session.
+   Terrain 44 : `wifi-diag` affiche aussi les groupes *effectifs* de
+   la session de bureau (lecture `/proc/<pid>/status` de
+   `sysboard`/`astrad`) et la présence de `polkitd` — constat
+   terrain : `id <user>` (l'état de `/etc/group`) ne suffit pas, les
+   groupes d'une session sont figés à son ouverture ; et le scan NM
+   affiche la bande (2,4/5 GHz) de chaque SSID, pour trancher
+   l'hypothèse « SSID 5 GHz seulement vs défaut `wifi.band=bg` ».
 8. Son : sortie haut-parleurs, volume F13/F14 ; casque (jack) :
    choisir « Headphones » dans Réglages → Son (routage codec
    automatique, terrain 40 ; `audio-route headphone` reste possible

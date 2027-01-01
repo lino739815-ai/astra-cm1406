@@ -46,6 +46,9 @@ echo "--- groupes de l'utilisateur regulier + regles polkit (terrain 42)"
 REGUSER="$(awk -F: '$3 >= 1000 && $3 < 65534 { print $1; exit }' /etc/passwd)"
 [[ -n "$REGUSER" ]] && id "$REGUSER" 2>/dev/null || echo "(utilisateur regulier introuvable)"
 ls /etc/polkit-1/rules.d/ 2>/dev/null || echo "(pas de regles polkit)"
+pgrep -af polkitd >/dev/null 2>&1 && echo "polkitd: $(pgrep -af polkitd 2>/dev/null | head -n 1)" || echo "polkitd: ABSENT (pas encore sollicite par NM ?)"
+for p in $(pgrep -f 'sysboard|astrad' 2>/dev/null); do echo "session PID $p ($(cat /proc/$p/comm 2>/dev/null)) groupes effectifs: $(grep '^Groups:' /proc/$p/status 2>/dev/null)"; done
+echo "(les groupes effectifs de la session doivent contenir les numeros netdev/users de l'id ci-dessus : sinon, session ouverte avant l'ajout des groupes -> rouvrir la session)"
 echo "--- journal NetworkManager (scan/supplicant/erreurs)"
 grep -iE "scan|supplicant|regdom|country|error|fail|unavailable|${WLAN:-wlan0}" /var/log/astra/network.log /var/log/astra/wpa-supplicant.log 2>/dev/null | tail -n 35 || echo "(journal NM illisible/absent)"
 echo "--- etat d'association (wpa_cli status : wpa_state=COMPLETED si associe)"
@@ -93,7 +96,7 @@ if [[ -n "$WLAN" ]] && command -v iw >/dev/null 2>&1; then
   printf '%s\n' "$scan" | grep -E 'freq:|signal:|SSID:' | head -n 45 || true
 elif [[ -n "$WLAN" ]] && command -v nmcli >/dev/null 2>&1; then
   echo "(iw absent : scan via NetworkManager, quelques secondes...)"
-  res="$(timeout 40 nmcli -t -f SSID,SIGNAL dev wifi list --rescan yes 2>/dev/null || true)"
+  res="$(timeout 40 nmcli -t -f SSID,BAND,SIGNAL dev wifi list --rescan yes 2>/dev/null || true)"
   if [[ -n "$res" ]]; then
     SCAN_OK=1
     SCAN_N="$(printf '%s\n' "$res" | grep -c ':' || true)"
