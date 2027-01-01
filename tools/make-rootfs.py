@@ -458,6 +458,56 @@ def embed_extras(root, version, fetch=None):
         log(f"   [warn] outils iw non integres ({e}) : repli provision_iw a l'install")
 
 
+def _load_permux_gpu():
+    try:
+        import permux_gpu
+        return permux_gpu
+    except ImportError:
+        import importlib.util
+        p = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                         "permux_gpu.py")
+        if not os.path.exists(p):
+            return None
+        spec = importlib.util.spec_from_file_location("permux_gpu", p)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+
+
+def embed_gpu(root, fetch=None):
+    """Integre les pilotes GPU permux (Mesa 26.3 panfrost/panvk + VAAPI).
+
+    Terrain 37 : meme methode que permux (Debian pour CM1406) — leurs
+    paquets arm64 du depot APT sont telecharges et extraits dans le
+    rootfs (OpenGL cote a cote dans /usr/lib/permux/gl/lib active par
+    ld.so.conf.d, Vulkan panvk, VAAPI + firmware SCP). Le noyau reste
+    celui de ChromeOS (re-signe) : seuls les pilotes userspace changent.
+    Desactivable : ASTRA_EMBED_GPU=0. Echec = avertissement seulement,
+    l'installateur provisionne au besoin (provision_gpu).
+    """
+    if fetch is None and os.environ.get("ASTRA_EMBED_GPU", "1") == "0":
+        log("== embed_gpu desactive (ASTRA_EMBED_GPU=0)")
+        return
+    mod = _load_permux_gpu()
+    if mod is None:
+        log("   [warn] tools/permux_gpu.py introuvable : GPU non integree")
+        return
+    try:
+        done = mod.install_gpu(root, fetch=fetch or _fetch, log=log)
+        log(f"== GPU permux integree au rootfs : {', '.join(done) or 'rien (voir warn)'}")
+        # Cache ld.so a jour pour le 1er demarrage (best effort en cross ;
+        # le service cm1406-gpu regenere le cache natif a chaque boot).
+        ld = shutil.which("ldconfig")
+        if ld and "permux-opengl" in done:
+            r = subprocess.run([ld, "-r", root], capture_output=True,
+                               text=True, timeout=180)
+            if r.returncode:
+                log(f"   [warn] ldconfig cross en echec ({r.returncode}) : "
+                    "le service cm1406-gpu regenere le cache au boot")
+    except Exception as e:
+        log(f"   [warn] GPU permux non integree ({e}) : repli provision_gpu a l'install")
+
+
 def transform_root(root, overlay, version):
     log("== Transformation du rootfs pour CM1406...")
     strip_debian_kernel(root)
@@ -549,6 +599,7 @@ def main(argv=None):
         log(f"   astraOS upstream detecte : version {upstream_version(root)}")
         transform_root(root, args.overlay, version)
         embed_extras(root, version)
+        embed_gpu(root)
         out_abs = os.path.abspath(args.out)
         os.makedirs(os.path.dirname(out_abs), exist_ok=True)
         pack_rootfs(root, out_abs)

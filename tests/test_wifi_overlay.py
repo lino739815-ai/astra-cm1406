@@ -368,6 +368,29 @@ class TestWifiOverlay(unittest.TestCase):
                     "etc/cm1406/audio.conf"):
             self.assertFalse((ROOT / "hardware/overlay" / rel).exists(), msg=rel)
 
+    def test_terrain37_gpu_permux(self):
+        # Terrain 37 : pilotes GPU permux (Mesa 26.3 panfrost/panvk/VAAPI).
+        # Overlay : environnement de session (PAN_MESA_DEBUG=gl3 comme
+        # leur Xsession), ld.so.conf.d vers leur lib a cote, service
+        # ldconfig au boot. Builder + installateur branchent permux_gpu.
+        env = (ROOT / "hardware/overlay/etc/astra/environment").read_text()
+        self.assertIn("PAN_MESA_DEBUG=gl3", env)
+        self.assertIn("GDK_DISABLE=vulkan", env)
+        self.assertIn("LIBVA_DRIVER_NAME=v4l2_request", env)
+        conf = (ROOT / "hardware/overlay/etc/ld.so.conf.d/"
+                "00-permux-opengl.conf").read_text()
+        self.assertIn("/usr/lib/permux/gl/lib", conf)
+        svc = (ROOT / "hardware/overlay/System/Library/Astra/services/"
+               "cm1406-gpu.service").read_text()
+        self.assertIn("ldconfig", svc)
+        builder = (ROOT / "tools/make-rootfs.py").read_text()
+        self.assertIn("embed_gpu", builder)
+        self.assertIn("permux_gpu", builder)
+        inst = (ROOT / "install/install-usb.sh").read_text()
+        self.assertIn("provision_gpu", inst)
+        self.assertIn("permux_gpu.py", inst)
+        self.assertTrue((ROOT / "tools/permux_gpu.py").exists())
+
     def test_terrain23_backend_stderr_nm(self):
         # NM 1.52 sur l'appareil : no-syslog=true seul sans effet
         # constate (network.log toujours a 0 octet) -> backend=stderr.

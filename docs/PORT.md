@@ -59,19 +59,54 @@ noyaux vérifiés/signés avec les clés développeur (`kernel_data_key`).
    pour atteindre la racine sur clé USB — c'est le fonctionnement déjà
    éprouvé du port Arch sur cette machine.
 
-## GPU Mali-G57 : le point à valider
+## GPU Mali-G57 : pilotes permux embarqués (terrain 37)
 
 Le bureau Astra (`sysboard`) est son propre compositeur DRM/KMS : il ouvre
 `/dev/dri/card*`, prend la carte (KMS master) et dessine via **EGL/GLES**
 chargé dynamiquement (`sysboard/src/egl.rs`). Il lui faut un pilote Mesa
-pour le Mali-G57 :
+pour le Mali-G57. Comme permux (Debian pour la même machine), nous
+embarquons leurs paquets userspace arm64 — **le noyau reste celui de
+ChromeOS ré-signé**, seuls les pilotes utilisateurs changent :
+
+* `permux-opengl` — Mesa 26.3.3 + correctif permux : GLSL ES 3.00 pour
+  le bureau standard (mutations / GLFW sans `PAN_MESA_DEBUG=gl3`), plus
+  de flushes inutiles, correctif de tuile noire (`nocrc`). Bibliothèques
+  **à côté** (`/usr/lib/permux/gl/lib`), activées par
+  `/etc/ld.so.conf.d/00-permux-opengl.conf` (prioritaire sur Debian).
+* `permux-vulkan` — `panvk` pour Mali-G57 (expérimental) : bibliothèque
+  système + ICD JSON dans `/usr/share/vulkan/icd.d/`.
+* `permux-vaapi` — driver VA-API `v4l2_request` (décodage matériel
+  H.264/VP9…) + firmware SCP dans
+  `/usr/lib/firmware/updates/mediatek/mt8189/`.
+
+Intégration : le builder CI (`tools/permux_gpu.py`, appelé par
+`embed_gpu()` dans `make-rootfs.py`) télécharge les `.deb` depuis le
+dépôt APT permux (`apt.permux.qd.je`, suite `trixie`), vérifie les
+SHA256, extrait (ar + tar.xz/gz, zstd si dispo) et complète les
+bibliothèques d'exécution Debian manquantes (`libvulkan1`, `libva2`,
+`libva-drm2`, `libdisplay-info2`). Désactivable avec
+`ASTRA_EMBED_GPU=0`. Pour les tarballs antérieurs au terrain 37,
+l'installateur provisionne au moment de l'installation
+(`provision_gpu` dans `install/install-usb.sh`) — non bloquant : en cas
+d'échec, le Mesa Debian reste en place.
+
+Session (overlay `/etc/astra/environment`) : `PAN_MESA_DEBUG=gl3`
+(OpenGL 3.3, comme le `90permux-opengl` de permux ;
+`GDK_DISABLE=vulkan` pour que GTK4 ne tape pas le Vulkan expérimental
+sans raison) et `LIBVA_DRIVER_NAME=v4l2_request` +
+`LIBVA_DRIVERS_PATH=/usr/local/lib/va`. Le cache du chargeur est
+régénéré au démarrage par le service `cm1406-gpu`, et par
+`ldconfig -r <root>` au build quand c'est possible.
+
+Vérification sur la machine : lancer le bureau (écran sans artefacts),
+`vulkaninfo` (ICD panvk présent), `vainfo` (driver `v4l2_request`,
+profils H.264/VP9). Attention : le Vulkan permux est expérimental —
+si une application plante sur Vulkan, `VK_ICD_FILENAMES=` (vide) la
+ramène au Mesa Debian.
 
 - module noyau : **Panfrost** (OpenGL ES) ou **Panthor** (Vulkan) selon les
   options du noyau 6.6 ChromeOS du CM1406 — à lire dans le journal
   `cm1406.log` et dans `/lib/modules/<kver>/kernel/drivers/gpu/drm/` ;
-- userspace : Mesa de Debian 13 (`libgl1-mesa-dri` fournit panfrost/panthor)
-  doit accepter l'ABI du noyau ChromeOS (version des ioctls, firmware
-  `mali_csffw` présent dans `/lib/firmware` recopié) ;
 - replis intégrés : si EGL échoue, le CPU dessine (software) ; si le bureau
   meurt plusieurs fois, `astrad` bascule en Recovery Tool ; la commande
   **`astra.graphics=basic`** force ce mode dès le départ (`cards_off()` dans
@@ -111,6 +146,16 @@ Après une mise à jour ChromeOS (nouveau noyau), la clé démarre toujours sur
 son propre noyau+modules copiés ; suivre le nouveau noyau ChromeOS demande
 de refaire la clé. `set-cmdline.sh` refuse d'écrire un noyau dont les
 modules correspondants ne sont pas sur la clé.
+
+### Pilotes vidéo / GPU (terrain 37)
+
+- [ ] Bureau sans artefacts sur le Mali-G57 avec le Mesa permux 26.3
+      (panfrost) ; `ASTRA_SAFE=1` toujours disponible en repli.
+- [ ] `vulkaninfo` charge l'ICD panvk permux (expérimental : si une
+      appli plante, `VK_ICD_FILENAMES=` vide la ramène au Mesa Debian).
+- [ ] `vainfo` montre le driver `v4l2_request` avec H.264/VP9 en
+      décodage matériel ; le firmware SCP est en place sous
+      `/usr/lib/firmware/updates/mediatek/mt8189/`.
 
 ## Check-list de test sur l'appareil
 
@@ -223,14 +268,7 @@ modules correspondants ne sont pas sur la clé.
    en fin de sortie une ligne de vérification (iw/service/country
    présents sur la clé) pour rendre tout échec de fourniture visible
    immédiatement ; `bootcheck` journalise le domaine réel et l'état
-   wpa_cli à chaque démarrage.
-   Terrain 11 (recherche approfondie demandée par l'utilisateur) :
-   la chaîne `____000000` du firmware est **normale** (observée sur des
-   installs fonctionnelles). En revanche, deux signatures connac
-   documentées correspondent au symptôme « scan parfait, association
-   impossible » : (a) échec d'association 5 GHz sur noyaux récents
-   (mt76/MLO), 2,4 GHz fonctionnel ; (b) différences de profil entre
-   le port Arch fonctionnel (networkd + supplicant nu, jamais de PMF)
+   wpa_cli à chaque déma)
    et NM (PMF « optional » par défaut). Leviers globaux NM confirmés
    par la doc (`[connection]` dans nm.conf supporte `wifi-sec.pmf`,
    `wifi-sec.fils`, `wifi.powersave` en défauts) : `zz-cm1406.conf`
@@ -559,6 +597,24 @@ modules correspondants ne sont pas sur la clé.
 11. Redémarrage à froid x3 (le mécanisme `graphics()` d'`astra-init` marque
     le GPU « mauvais » si personne n'a touché l'écran après un démarrage —
     vérifier qu'il ne blackliste pas le Mali par erreur).
+
+## Risques connus
+
+- **Mesa ↔ noyau 6.6 ChromeOS** pour le Mali (voir GPU ci-dessus) : risque n°1.
+- `zram` tenté par `astra-init` (`modprobe zram`) : présent en module dans le
+  noyau ChromeOS, échec non bloquant sinon.
+- Splash sur `/dev/fb0` : dépend du framebuffer simpledrm fourni par le
+  noyau sous depthcharge ; absence = démarrage sans image, non bloquant.
+- elogind et la session du bureau : `astrad` crée la session via elogind
+  (dossier `/run/user/<uid>`) ; le compositeur ouvre DRM/evdev directement.
+  À confirmer (pas de `seatd` dans le rootfs Astra, c'est elogind qui fait foi).
+- Tailles : rootfs ~1,5 Go compressé, ~4–5 Go installé ; clé de 8 Go juste,
+  16 Go confortable. `astra-update` refusé par conception (ci-dessus).
+_ICD_FILENAMES=` vide la ramène au
+    Mesa Debian).
+14. `vainfo` montre le driver `v4l2_request` avec H.264/VP9 en
+    décodage matériel ; le firmware SCP est en place sous
+    `/usr/lib/firmware/updates/mediatek/mt8189/`.
 
 ## Risques connus
 
