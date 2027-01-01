@@ -249,7 +249,15 @@ sur la ligne `: values=N,N` uniquement
 stick (`(20, 39)` au lieu de `(2, 39)`) — les mocks de validation
 des terrains 49/51 ne contenaient pas la ligne d'en-tête, d'où les
 faux positifs. La cible interne du terrain 51 reste en place
-(inoffensive, et elle réaffirme la borne).
+(inoffensive, et elle réaffirme la borne). **Validation terrain**
+(2026-12-30) : son restauré par `audio-route speaker` + `cset
+22,22` avant déploiement, puis téléchargement du gardien corrigé
+et reboot — F13/F14 règlent audiblement le gain matériel (progression
+22→21→… dans le log), critère d'acceptation du terrain 49 atteint.
+Les terrains 49 à 52 sont fusionnés sur `main` (PR #57, #59, #60,
+#61 ; snapshot propre vérifié : 62 tests OK, 1 skipped). La PR #58
+(49b, hypothèse « poll gelé ») reste fermée sans fusion, réfutée
+sur le stick.
 
 ## Mises à jour — le piège
 
