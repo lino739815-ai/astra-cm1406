@@ -505,6 +505,18 @@ class TestWifiOverlay(unittest.TestCase):
         self.assertIn('"Speakers"', watch)
         self.assertIn("get-default-sink", watch)  # repli pactl conserve
 
+    def test_terrain49_volume_touches_materiel(self):
+        # Terrain 49 : F13/F14 pilotent le gain ALSA materiel (le
+        # volume du noeud PipeWire ne pilote pas le codec en
+        # pro-audio : l'OSD bougeait, le son non). Le gardien capte
+        # KEY_VOLUMEUP/DOWN sur les evdev du jack, borne haut-parleur
+        # 22 comme audio-route, resynchro wpctl pour l'OSD.
+        ov = ROOT / "hardware/overlay"
+        watch = (ov / "usr/local/libexec/cm1406/audio-gui-watch").read_text()
+        self.assertIn("KEY_VOLUMEUP", watch)
+        self.assertIn("Speaker Playback Volume", watch)
+        self.assertIn("def volume_step", watch)
+
     def test_terrain39_wifi_backlight_sleep(self):
         # Terrain 39 : demasquage qui lance supplicant (astra-init ne
         # demarre que les services connus au boot), module EC du
