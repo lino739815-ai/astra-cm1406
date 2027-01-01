@@ -1,0 +1,6 @@
+[Service]
+Description=CM1406 polkit (autorisations de session pour NetworkManager, terrain 45)
+After=dbus
+Late=0
+Exec=/usr/lib/polkit-1/polkitd --no-debug
+Restart=always
