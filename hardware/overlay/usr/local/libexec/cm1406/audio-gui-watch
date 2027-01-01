@@ -16,7 +16,9 @@ aussi captees : le volume du noeud PipeWire ne pilote pas le gain
 du codec sur ce port, le gardien regle donc le volume materiel
 ALSA de la route active (borne 22 haut-parleur, comme audio-route)
 et resynchronise le volume du noeud pour coherence avec l'OSD
-(terrain 49). L'utilisateur ne touche jamais
+(terrain 49). Sans sink par defaut etoile dans WirePlumber
+(etat frais), le poll retombe sur la route du jack/haut-parleur
+au lieu de ne rien appliquer (terrain 50). L'utilisateur ne touche jamais
 un terminal pour le son. Log : /var/log/astra/cm1406-audio-gui.log.
 Pur stdlib.
 """
@@ -233,8 +235,14 @@ def volume_step(delta, announce, route):
     frac = (new / cap) if cap else 0.0
     for sess in sessions():
         dname, sinks = wpctl_sinks(sess)
-        if dname in sinks:
-            wpctl(sess, "set-volume", str(sinks[dname]), f"{frac:.2f}")
+        sid = sinks.get(dname)
+        if sid is None:
+            # Pas d'etoile par defaut (terrain 50) : resynchroniser
+            # le sink de la route active plutot que rien du tout.
+            sid = sinks.get("Headphones" if route == "headphone"
+                            else "Speakers")
+        if sid is not None:
+            wpctl(sess, "set-volume", str(sid), f"{frac:.2f}")
     if announce:
         log(f"volume {label} {cur} -> {new} (F{'13' if delta < 0 else '14'})")
 
@@ -337,7 +345,16 @@ def main():
             for sess in sessions():
                 # wpctl d'abord (pactl absent du rootfs, terrain 48),
                 # pactl en repli s'il est present.
-                sink = wpctl_sinks(sess)[0] or pactl(sess, "get-default-sink")
+                dname, sinks = wpctl_sinks(sess)
+                sink = dname or pactl(sess, "get-default-sink")
+                if not sink and sinks:
+                    # Aucun sink par defaut etoile (etat WirePlumber
+                    # frais : terrain 50) : repli sur la route du
+                    # jack, haut-parleur sinon comme au boot.
+                    want = ("Headphones" if last_route == "headphone"
+                            else "Speakers")
+                    if want in sinks:
+                        sink = want
                 mode = route_for(sink) if sink else None
                 if mode and mode != last_route:
                     last_route = apply_route(mode, f"defaut Reglages {sink}")
