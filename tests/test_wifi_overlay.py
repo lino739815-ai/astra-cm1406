@@ -517,6 +517,22 @@ class TestWifiOverlay(unittest.TestCase):
         self.assertIn("Speaker Playback Volume", watch)
         self.assertIn("def volume_step", watch)
 
+    def test_terrain49b_poll_ne_bloque_pas(self):
+        # Terrain 49b : sur le stick, le gardien ne journalisait ni
+        # route ni volume (processus vivant, evdev ouvert, codes
+        # 114/115 bien emis par cros_ec). Cause : son poll
+        # runuser/wpctl via subprocess.run(timeout=...) gelait pour
+        # toujours — le timeout ne tue que l'enfant direct, le
+        # wpctl petit-enfant bloque (bus D-Bus de session absent de
+        # l'env) gardait le tube stdout ouvert. Correctif : captures
+        # avec kill du groupe de processus + DBUS_SESSION_BUS_ADDRESS.
+        ov = ROOT / "hardware/overlay"
+        watch = (ov / "usr/local/libexec/cm1406/audio-gui-watch").read_text()
+        self.assertIn("def _capture", watch)
+        self.assertIn("killpg", watch)
+        self.assertIn("DBUS_SESSION_BUS_ADDRESS", watch)
+        self.assertNotIn("capture_output=True", watch)
+
     def test_terrain39_wifi_backlight_sleep(self):
         # Terrain 39 : demasquage qui lance supplicant (astra-init ne
         # demarre que les services connus au boot), module EC du

@@ -185,6 +185,26 @@ l'OSD reflète le gain réel. `audio-route` continue de rappliquer
 la borne 22 du haut-parleur à chaque changement de route
 (terrain 39, inchangé).
 
+**Terrain 49b — le poll du gardien gelait la boucle evdev.**
+Constat terrain après le terrain 49 : F13/F14 ne règlent toujours
+rien et le log du gardien ne contient **ni** ligne volume **ni**
+ligne route, alors que le processus est vivant, tient `/dev/input/
+event0` (`cros_ec`) ouvert, que les codes 114/115 y sont bien émis
+(prouvé par un renifleur evdev ad hoc) et que le contrôle ALSA
+répond (`Speaker Playback Volume` = 22). Cause : le poll 1/s
+`runuser … wpctl status` en `subprocess.run(timeout=10)` — le
+timeout ne tue que l'enfant direct (`runuser`) ; le petit-enfant
+`wpctl`, bloqué faute d'adresse de bus D-Bus de session dans
+l'environnement fourni, garde le tube stdout ouvert et
+`communicate()` attend indéfiniment. Le gardien restait figé dans
+son premier poll suivant l'ouverture de la session : plus aucune
+lecture evdev (volume, jack) ni détection de sink. Correctif :
+toutes les captures passent par `_capture()` (`start_new_session`
++ `killpg` au timeout, testée contre un petit-enfant qui dort
+60 s : retour en ~2 s), l'environnement `wpctl`/`pactl` reçoit
+`DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/<uid>/bus`, et
+`apply_route` journalise les échecs (rc ≠ 0) au lieu de les taire.
+
 ## Mises à jour — le piège
 
 `astra-update` et le crochet postinstaleurs du noyau Debian appellent

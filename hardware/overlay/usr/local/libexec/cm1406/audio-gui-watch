@@ -16,7 +16,11 @@ aussi captees : le volume du noeud PipeWire ne pilote pas le gain
 du codec sur ce port, le gardien regle donc le volume materiel
 ALSA de la route active (borne 22 haut-parleur, comme audio-route)
 et resynchronise le volume du noeud pour coherence avec l'OSD
-(terrain 49). L'utilisateur ne touche jamais
+(terrain 49). Les captures subprocess tuent tout le groupe au
+timeout et fournissent l'adresse du bus D-Bus de session :
+un wpctl bloque sur le bus gelait le gardien dans son poll,
+il ne lisait alors plus ni evdev ni les changements de sink
+(terrain 49b). L'utilisateur ne touche jamais
 un terminal pour le son. Log : /var/log/astra/cm1406-audio-gui.log.
 Pur stdlib.
 """
@@ -25,6 +29,7 @@ import os
 import pwd
 import re
 import select
+import signal
 import struct
 import subprocess
 import time
@@ -60,6 +65,37 @@ def log(msg):
     print(line, flush=True)
 
 
+def _capture(cmd, timeout=10, err_to_out=False):
+    """(rc, stdout) en tuant tout le groupe de processus au timeout.
+
+    subprocess.run(timeout=...) ne tue que l'enfant direct (runuser) :
+    le petit-enfant (wpctl bloque faute de bus D-Bus de session) garde
+    le tube stdout ouvert et communicate() attend indfiniment — le
+    gardien restait bloque dans son poll et ne lisait plus l'evdev
+    (terrain 49b : ni route ni volume dans le log, processus vivant).
+    """
+    try:
+        p = subprocess.Popen(
+            cmd, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT if err_to_out else subprocess.DEVNULL,
+            text=True, start_new_session=True)
+    except OSError:
+        return -1, ""
+    try:
+        out, _ = p.communicate(timeout=timeout)
+        return p.returncode, out or ""
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except OSError:
+            pass
+        try:
+            out, _ = p.communicate(timeout=5)
+        except Exception:
+            out = ""
+        return -1, out or ""
+
+
 def sessions():
     """Sessions PulseAudio : (uid, user, home, socket) via /run/user/*/pulse/native."""
     out = []
@@ -76,24 +112,20 @@ def sessions():
 def pactl(sess, *args):
     uid, user, home, sock = sess
     env = ["env", f"PULSE_SERVER=unix:{sock}",
-           f"XDG_RUNTIME_DIR=/run/user/{uid}", f"HOME={home}"]
-    try:
-        r = subprocess.run(["runuser", "-u", user, "--", *env, "pactl", *args],
-                           capture_output=True, text=True, timeout=10)
-    except (OSError, subprocess.SubprocessError):
-        return ""
-    return r.stdout.strip() if r.returncode == 0 else ""
+           f"XDG_RUNTIME_DIR=/run/user/{uid}",
+           f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus",
+           f"HOME={home}"]
+    rc, out = _capture(["runuser", "-u", user, "--", *env, "pactl", *args], 10)
+    return out.strip() if rc == 0 else ""
 
 
 def wpctl(sess, *args):
     uid, user, home, sock = sess
-    env = ["env", f"XDG_RUNTIME_DIR=/run/user/{uid}", f"HOME={home}"]
-    try:
-        r = subprocess.run(["runuser", "-u", user, "--", *env, "wpctl", *args],
-                           capture_output=True, text=True, timeout=10)
-    except (OSError, subprocess.SubprocessError):
-        return ""
-    return r.stdout.strip() if r.returncode == 0 else ""
+    env = ["env", f"XDG_RUNTIME_DIR=/run/user/{uid}",
+           f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus",
+           f"HOME={home}"]
+    rc, out = _capture(["runuser", "-u", user, "--", *env, "wpctl", *args], 10)
+    return out.strip() if rc == 0 else ""
 
 
 # Ligne de sink wpctl status : "   |- *   44. Speakers [vol: 0.40]"
@@ -143,17 +175,13 @@ def _hw_volume(elem):
     idx = _alsa_card()
     if idx is None:
         return None
-    try:
-        r = subprocess.run(["amixer", "-c", str(idx), "cget", f"name='{elem}'"],
-                           capture_output=True, text=True, timeout=10)
-    except (OSError, subprocess.SubprocessError):
+    rc, out = _capture(["amixer", "-c", str(idx), "cget", f"name='{elem}'"], 10)
+    if rc != 0:
         return None
-    if r.returncode != 0:
-        return None
-    m = re.search(r"values=(\d+)", r.stdout)
+    m = re.search(r"values=(\d+)", out)
     if not m:
         return None
-    mx = re.search(r"max=(\d+)", r.stdout)
+    mx = re.search(r"max=(\d+)", out)
     return int(m.group(1)), (int(mx.group(1)) if mx else None)
 
 
@@ -161,13 +189,9 @@ def _set_hw_volume(elem, val):
     idx = _alsa_card()
     if idx is None:
         return False
-    try:
-        r = subprocess.run(["amixer", "-q", "-c", str(idx), "cset",
-                            f"name='{elem}'", f"{val},{val}"],
-                           capture_output=True, text=True, timeout=10)
-    except (OSError, subprocess.SubprocessError):
-        return False
-    return r.returncode == 0
+    rc, _out = _capture(["amixer", "-q", "-c", str(idx), "cset",
+                         f"name='{elem}'", f"{val},{val}"], 10)
+    return rc == 0
 
 
 _HP_ELEM = False  # False = pas encore cherche, None = absent, str = nom
@@ -181,12 +205,8 @@ def _hp_elem():
         _HP_ELEM = None
         idx = _alsa_card()
         if idx is not None:
-            try:
-                r = subprocess.run(["amixer", "-c", str(idx), "scontrols"],
-                                   capture_output=True, text=True, timeout=10)
-                names = re.findall(r"Simple mixer control '([^']+)'", r.stdout)
-            except (OSError, subprocess.SubprocessError):
-                names = []
+            _rc, out = _capture(["amixer", "-c", str(idx), "scontrols"], 10)
+            names = re.findall(r"Simple mixer control '([^']+)'", out)
             for pat in (r"^headphone playback volume$",
                         r"^headphone.*volume$", r"^hpovol.*volume$",
                         r"^hp .*volume$"):
@@ -250,13 +270,12 @@ def route_for(sink):
 
 
 def apply_route(mode, why):
-    try:
-        r = subprocess.run([ROUTE, mode], capture_output=True, text=True,
-                           timeout=60)
-        out = (r.stdout or r.stderr).strip().splitlines()
-        log(f"route {mode} appliquee ({why}) : {out[-1] if out else 'ok'}")
-    except (OSError, subprocess.SubprocessError) as e:
-        log(f"route {mode} ({why}) : echec {e}")
+    rc, out = _capture([ROUTE, mode], 60, err_to_out=True)
+    lines = out.strip().splitlines()
+    if rc == 0:
+        log(f"route {mode} appliquee ({why}) : {lines[-1] if lines else 'ok'}")
+    else:
+        log(f"route {mode} ({why}) : echec rc={rc} {lines[-1] if lines else ''}")
     return mode
 
 
