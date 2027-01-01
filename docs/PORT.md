@@ -272,6 +272,12 @@ puissance. Correctif dans `kbdlight` : le TOGGLE suit
 UP/DOWN gardent leurs paliers. Si `astrad` répond un jour dans le
 délai, le gardien s'efface toujours (son `read_level` comparé) —
 et son va-et-vient produit le même résultat que celui d'`astrad`.
+**Validation terrain** : test sysfs avant application (séquence
+70 → 35 → 70 → 100 → 0 ci-dessus), puis déploiement du gardien
+corrigé (téléchargement + `pkill`, service `Restart=always`) —
+va-et-vient 0 ↔ 100 % confirmé sur la machine ; `main` vérifié en
+snapshot propre (63 tests OK, 1 skipped), PR #57–#63 fusionnées
+(#58 fermée sans fusion, réfutée).
 
 ## Mises à jour — le piège
 
