@@ -20,7 +20,9 @@ et resynchronise le volume du noeud pour coherence avec l'OSD
 (etat frais), le poll retombe sur la route du jack/haut-parleur
 au lieu de ne rien appliquer (terrain 50) ; les pas de volume
 partent d'une cible interne au gardien, le shell ecrasant le
-controle ALSA a chaque touche volume (terrain 51). L'utilisateur ne touche jamais
+controle ALSA a chaque touche volume (terrain 51) ; la valeur
+ALSA est lue sur la ligne ": values=" de amixer cget, l'en-tete
+comptant les canaux — toujours 2 (terrain 52). L'utilisateur ne touche jamais
 un terminal pour le son. Log : /var/log/astra/cm1406-audio-gui.log.
 Pur stdlib.
 """
@@ -154,7 +156,10 @@ def _hw_volume(elem):
         return None
     if r.returncode != 0:
         return None
-    m = re.search(r"values=(\d+)", r.stdout)
+    # La ligne d'en-tete "; type=...,values=2,..." compte les
+    # canaux : la vraie valeur est sur la ligne ": values=N,N".
+    # Le regex large lisait toujours 2 (terrain 52).
+    m = re.search(r":\s*values=(\d+)", r.stdout)
     if not m:
         return None
     mx = re.search(r"max=(\d+)", r.stdout)

@@ -548,6 +548,21 @@ class TestWifiOverlay(unittest.TestCase):
         self.assertIn("_TARGETS[elem] = new", watch)
         self.assertIn("_TARGETS.clear()", watch)
 
+    def test_terrain52_lecture_values_amixer(self):
+        # Terrain 52 : la sortie amixer cget commence par une
+        # ligne d'en-tete "; type=...,values=2,..." ou values=
+        # compte les CANAUX. Le regex large du terrain 49 lisait
+        # donc toujours 2 comme volume : les pas F13/F14 ecrivaient
+        # 3/1 depuis cette fausse base (et, terrain 51 aidant, le
+        # gain materiel pouvait finir a 0 : plus de son). La vraie
+        # valeur est sur la ligne ": values=N,N". Le shell amont
+        # (sysboard board.rs -> host.volume) ne fait que du wpctl
+        # sur le noeud : innocent, relu dans tnuproject/astraos.
+        ov = ROOT / "hardware/overlay"
+        watch = (ov / "usr/local/libexec/cm1406/audio-gui-watch").read_text()
+        self.assertIn(r'":\s*values=(\d+)"', watch)
+        self.assertNotIn(r'r"values=(\d+)"', watch)
+
     def test_terrain39_wifi_backlight_sleep(self):
         # Terrain 39 : demasquage qui lance supplicant (astra-init ne
         # demarre que les services connus au boot), module EC du
