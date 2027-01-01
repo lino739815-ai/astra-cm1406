@@ -207,6 +207,26 @@ resynchronise le mixer ALSA dessus, écrasant le gain matériel du
 gardien (le contrôle « Speaker Playback Volume » revient à 2
 après chaque appui, alors qu'il tient 20 tout seul sans appui).
 
+**Terrain 51 — le shell écrase le contrôle ALSA à chaque touche.**
+Identification terrain en trois probes : (1) sans appui, le
+contrôle tient 20 indéfiniment ; (2) `wpctl set-volume` du nœud à
+0.5/0.9/0.1 laisse le contrôle à 20 — PipeWire ne resynchronise
+pas ce mixer (volume logiciel, pas de `api.alsa.soft-mixer` aux
+props) ; (3) surveillance horodatée toutes les 250 ms pendant des
+appuis F13/F14 : la valeur ne montre jamais 2, elle oscille entre
+les écritures du gardien (1 et 3), alors que le gardien lit
+**toujours 2** au moment de l'appui — le shell écrit donc 2 dans
+le contrôle ALSA au moment même de la touche, et le gardien
+l'écrase dans la milliseconde suivante avec sa valeur fausse
+(lue après l'écrasement). Correctif : les pas ne partent plus de
+la valeur lue mais d'une cible interne au gardien par contrôle
+(`_TARGETS`), réaffirmée au matériel même en borne (22), et
+invalidée à chaque changement de route (`audio-route` réapplique
+ses bornes). Validation simulée : lectures forcées à 2 → pas
+2→3→4→5→4 et réaffirmation à 22. Le shell gardant ses propres
+écritures du nœud, l'OSD reste approximatif ; le gain audible,
+lui, suit la cible du gardien.
+
 ## Mises à jour — le piège
 
 `astra-update` et le crochet postinstaleurs du noyau Debian appellent

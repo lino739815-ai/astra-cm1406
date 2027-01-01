@@ -532,6 +532,22 @@ class TestWifiOverlay(unittest.TestCase):
         self.assertIn('last_route == "headphone"', watch)
         self.assertIn("sinks.get(dname)", watch)
 
+    def test_terrain51_cible_volume_interne(self):
+        # Terrain 51 : le shell ecrit aussi le controle ALSA a
+        # chaque F13/F14 (le gardien lit toujours 2 a l'appui,
+        # jamais observe par un lecteur externe toutes les 250 ms :
+        # ecrase dans la milliseconde). PipeWire est innocent
+        # (wpctl set-volume 0.5/0.9/0.1 laisse le controle a 20).
+        # Correctif : pas calcules depuis une cible interne au
+        # gardien, reaffirmee en borne, invalidee aux changements
+        # de route (audio-route reapplique les bornes).
+        ov = ROOT / "hardware/overlay"
+        watch = (ov / "usr/local/libexec/cm1406/audio-gui-watch").read_text()
+        self.assertIn("_TARGETS = {}", watch)
+        self.assertIn("_TARGETS.get(elem, cur)", watch)
+        self.assertIn("_TARGETS[elem] = new", watch)
+        self.assertIn("_TARGETS.clear()", watch)
+
     def test_terrain39_wifi_backlight_sleep(self):
         # Terrain 39 : demasquage qui lance supplicant (astra-init ne
         # demarre que les services connus au boot), module EC du
