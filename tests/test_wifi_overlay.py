@@ -437,6 +437,17 @@ class TestWifiOverlay(unittest.TestCase):
         self.assertIn("dev wifi list", diag)
         self.assertIn("SCAN_OK", diag)
 
+    def test_terrain44_diag_groupes_effectifs(self):
+        # Terrain 44 : wifi-diag doit montrer les groupes EFFECTIFS de
+        # la session (figes a son ouverture — /etc/group ne suffit
+        # pas), la presence de polkitd, et la bande des SSID vus par
+        # NM (hypothese SSID 5 GHz vs defaut wifi.band=bg).
+        ov = ROOT / "hardware/overlay"
+        diag = (ov / "usr/local/libexec/cm1406/wifi-diag").read_text()
+        self.assertIn("groupes effectifs", diag)
+        self.assertIn("pgrep -af polkitd", diag)
+        self.assertIn("SSID,BAND", diag)
+
     def test_terrain39_wifi_backlight_sleep(self):
         # Terrain 39 : demasquage qui lance supplicant (astra-init ne
         # demarre que les services connus au boot), module EC du
