@@ -25,6 +25,7 @@ import hashlib
 import io
 import lzma
 import os
+import re
 import shutil
 import sys
 import tarfile
@@ -52,15 +53,101 @@ def _fetch(url, timeout=180):
         return r.read()
 
 
+def _order(c):
+    # dpkg order() : chiffre/fin de chaine -> 0, lettre -> code ASCII,
+    # '~' -> -1 (Trie avant tout, meme le vide), autre -> code + 256.
+    if not c or c.isdigit():
+        return 0
+    if c.isalpha():
+        return ord(c)
+    if c == "~":
+        return -1
+    return ord(c) + 256
+
+
+def _verrevcmp(a, b):
+    """verrevcmp de dpkg : compare deux composantes de version Debian."""
+    i = j = 0
+    la, lb = len(a), len(b)
+    while i < la or j < lb:
+        first_diff = 0
+        while ((i < la and not a[i].isdigit())
+               or (j < lb and not b[j].isdigit())):
+            ca = _order(a[i] if i < la else "")
+            cb = _order(b[j] if j < lb else "")
+            if ca != cb:
+                return -1 if ca < cb else 1
+            if i < la:
+                i += 1
+            if j < lb:
+                j += 1
+        while i < la and a[i] == "0":
+            i += 1
+        while j < lb and b[j] == "0":
+            j += 1
+        while i < la and j < lb and a[i].isdigit() and b[j].isdigit():
+            if not first_diff and a[i] != b[j]:
+                first_diff = -1 if a[i] < b[j] else 1
+            i += 1
+            j += 1
+        if i < la and a[i].isdigit():
+            return 1
+        if j < lb and b[j].isdigit():
+            return -1
+        if first_diff:
+            return first_diff
+    return 0
+
+
+def _debver_cmp(a, b):
+    """Comparaison de versions Debian completes (epoch:amont-revision)."""
+    def split(v):
+        epoch = 0
+        if ":" in v:
+            head, v = v.split(":", 1)
+            epoch = int(head) if head.isdigit() else 0
+        if "-" in v:
+            upstream, revision = v.rsplit("-", 1)
+        else:
+            upstream, revision = v, ""
+        return epoch, upstream, revision
+
+    ea, ua, ra = split(a or "")
+    eb, ub, rb = split(b or "")
+    if ea != eb:
+        return -1 if ea < eb else 1
+    c = _verrevcmp(ua, ub)
+    return c or _verrevcmp(ra, rb)
+
+
+def _unescape_filename(name):
+    """Desechappe un Filename d'index : le generateur permux echappe
+    les '_' en '\\_' (et '|' en '\\|') dans ses stanzas — demandes tels
+    quels, les downloads partent en 404 et le SHA256 ne colle plus
+    (terrain 37b, corrige le 'SHA256 different' signale sur machine).
+    Les index Debian n'echappent rien : sans effet la-bas.
+    """
+    return re.sub(r"\\(.)", r"\1", name)
+
+
 def parse_packages(text):
-    """Index Packages (texte) -> {paquet: {Filename, SHA256, ...}}."""
+    """Index Packages (texte) -> {paquet: {Filename, SHA256, ...}}.
+
+    Le depot permux liste PLUSIEURS versions par paquet, triees par
+    nom de fichier (lexicographique : 0.2.10 avant 0.2.3 !) : on garde
+    la stanza de version la plus elevee (comparaison Debian), pas la
+    premiere.
+    """
     out = {}
     cur = {}
 
     def flush():
         pkg = cur.get("Package")
-        if pkg and pkg not in out and cur.get("Filename"):
-            out[pkg] = dict(cur)
+        if pkg and cur.get("Filename"):
+            old = out.get(pkg)
+            if old is None or _debver_cmp(cur.get("Version", ""),
+                                           old.get("Version", "")) > 0:
+                out[pkg] = dict(cur)
 
     for line in text.splitlines():
         if not line.strip():
@@ -218,7 +305,7 @@ def install_gpu(root, fetch=None, log=print):
         if not entry:
             log(f"   [warn] {pkg} absent de l'index permux : ignore")
             continue
-        url = PERMUX_BASE + "/" + entry["Filename"].lstrip("/")
+        url = PERMUX_BASE + "/" + _unescape_filename(entry["Filename"]).lstrip("/")
         log(f"== Telechargement {pkg} ({entry['Filename']})...")
         data = fetch(url)
         if not _check_sha(data, entry, log):

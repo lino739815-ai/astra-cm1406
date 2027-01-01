@@ -177,15 +177,25 @@ class TestMakeRootfs(unittest.TestCase):
                 ("usr/local/lib/va/v4l2_request_drv_video.so", b"VA"),
                 ("usr/lib/firmware/updates/mediatek/mt8189/scp.img", b"SCP")]),
         }
+        # Index facon depot permux reel (terrain 37b) : DEUX stanzas par
+        # paquet (l'ancienne version d'abord — tri lexicographique des
+        # noms de fichiers) et Filename echappes (\_). Le code doit
+        # prendre la version la plus elevee et desembrasser le nom,
+        # sinon le serveur renvoie une erreur et le SHA256 diverge.
         index = ""
         for pkg, blob in debs.items():
-            index += (f"Package: {pkg}\n"
-                      f"Filename: pool/main/{pkg}_1_arm64.deb\n"
+            index += (f"Package: {pkg}\nVersion: 0\n"
+                      f"Filename: pool/main/{pkg}\\_0\\_arm64.deb\n"
+                      f"SHA256: {'0' * 64}\n\n")
+            index += (f"Package: {pkg}\nVersion: 1\n"
+                      f"Filename: pool/main/{pkg}\\_1\\_arm64.deb\n"
                       f"SHA256: {hashlib.sha256(blob).hexdigest()}\n\n")
 
         def fake_fetch(url):
             if url == permux_gpu.PERMUX_INDEX:
                 return index.encode()
+            if "\\" in url:
+                raise AssertionError(f"backslash non desechappe dans {url}")
             for pkg, blob in debs.items():
                 if url.endswith(f"{pkg}_1_arm64.deb"):
                     return blob
@@ -209,6 +219,25 @@ class TestMakeRootfs(unittest.TestCase):
             root, "usr/share/vulkan/icd.d/permux_g57_icd.json")))
         with open(os.path.join(root, "etc/ld.so.conf.d/00-permux-opengl.conf")) as f:
             self.assertIn("/usr/lib/permux/gl/lib", f.read())
+
+    def test_debver_cmp_permux_versions(self):
+        # Terrain 37b : le depot permux trie ses stanzas par nom de
+        # fichier (0.2.10 avant 0.2.3/0.2.9 lexicographiquement) —
+        # la comparaison doit etre celle de dpkg, pas strcoll.
+        import permux_gpu
+
+        cmp = permux_gpu._debver_cmp
+        self.assertLess(cmp("0.2.9", "0.2.10"), 0)
+        self.assertLess(cmp("0.2.15", "0.2.16"), 0)
+        self.assertLess(cmp("0.2.6", "0.2.13"), 0)
+        self.assertGreater(cmp("0.2.10", "0.2.3"), 0)
+        self.assertEqual(cmp("1.0", "1.0"), 0)
+        self.assertLess(cmp("1.0~rc1", "1.0"), 0)       # '~' trie avant tout
+        self.assertLess(cmp("1.0", "1.0-1"), 0)         # revision absente < "1"
+        self.assertGreater(cmp("1:0.1", "9.9"), 0)      # epoch d'abord
+        self.assertEqual(permux_gpu._unescape_filename(
+            r"pool/main/permux-opengl\_0.2.16\_arm64.deb"),
+            "pool/main/permux-opengl_0.2.16_arm64.deb")
 
     def test_human_user_rejected(self):
         shutil.rmtree(self.fixture, ignore_errors=True)
