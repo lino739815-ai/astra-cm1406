@@ -494,6 +494,17 @@ class TestWifiOverlay(unittest.TestCase):
         diag = (ov / "usr/local/libexec/cm1406/wifi-diag").read_text()
         self.assertIn("RD_MODE", diag)
 
+    def test_terrain48_audio_gui_wpctl(self):
+        # Terrain 48 : pactl absent du rootfs publie (releve
+        # terrain), wpctl present. Le pont Reglages->codec lit le
+        # sink par defaut via wpctl status (descriptions
+        # Speakers/Headphones du terrain 40) ; pactl en repli.
+        ov = ROOT / "hardware/overlay"
+        watch = (ov / "usr/local/libexec/cm1406/audio-gui-watch").read_text()
+        self.assertIn("def wpctl_sinks", watch)
+        self.assertIn('"Speakers"', watch)
+        self.assertIn("get-default-sink", watch)  # repli pactl conserve
+
     def test_terrain39_wifi_backlight_sleep(self):
         # Terrain 39 : demasquage qui lance supplicant (astra-init ne
         # demarre que les services connus au boot), module EC du

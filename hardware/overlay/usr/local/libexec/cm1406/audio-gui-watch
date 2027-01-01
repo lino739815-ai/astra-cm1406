@@ -7,7 +7,8 @@ wpctl/pactl dans la session utilisateur. En pro-audio force
 sortie dans les Reglages change le sink PAR DEFAUT, mais le codec ne
 route que ce que alsaucm lui dit (audio-route, terrain 29). Ce gardien
 (service root cm1406-audio-gui) surveille le sink par defaut via
-pactl (session PulseAudio de l'utilisateur, lue en runuser) et
+wpctl status (session PipeWire de l'utilisateur, lue en runuser ;
+terrain 48 : pactl est absent du rootfs publie, wpctl non) et
 applique la route codec des qu'il change ; il ecoute aussi
 l'evenement evdev SW_HEADPHONE_INSERT pour basculer quand on branche
 le casque, comme un portable normal. L'utilisateur ne touche jamais
@@ -17,6 +18,7 @@ Pur stdlib.
 import glob
 import os
 import pwd
+import re
 import select
 import struct
 import subprocess
@@ -74,6 +76,42 @@ def pactl(sess, *args):
     return r.stdout.strip() if r.returncode == 0 else ""
 
 
+def wpctl(sess, *args):
+    uid, user, home, sock = sess
+    env = ["env", f"XDG_RUNTIME_DIR=/run/user/{uid}", f"HOME={home}"]
+    try:
+        r = subprocess.run(["runuser", "-u", user, "--", *env, "wpctl", *args],
+                           capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+# Ligne de sink wpctl status : "   |- *   44. Speakers [vol: 0.40]"
+RE_SINK = re.compile(r"^[\s│├└─]*(\*?)\s*(\d+)\.\s+(.*?)(?:\s*\[|$)")
+
+
+def wpctl_sinks(sess):
+    """(defaut, {description: id}) via wpctl status ; ("", {}) si echec."""
+    out = wpctl(sess, "status")
+    default, sinks, in_sinks = "", {}, False
+    for line in out.splitlines():
+        if "Sinks:" in line:
+            in_sinks = True
+            continue
+        if in_sinks and ("Sources:" in line or "Streams:" in line):
+            break
+        if not in_sinks:
+            continue
+        m = RE_SINK.match(line)
+        if m:
+            star, sid, name = m.group(1), int(m.group(2)), m.group(3).strip()
+            sinks[name] = sid
+            if star:
+                default = name
+    return default, sinks
+
+
 def route_for(sink):
     """Sink par defaut GUI -> route codec (noms pro-audio du terrain 39)."""
     s = sink.lower()
@@ -95,16 +133,14 @@ def apply_route(mode, why):
     return mode
 
 
+_opened = set()
+
+
 def open_inputs(fds):
     for p in sorted(glob.glob("/sys/class/input/event*")):
         node = "/dev/input/" + os.path.basename(p)
-        try:
-            if any(os.readlink(f"/proc/self/fd/{fd}") == node
-                   for fd in list(fds)
-                   if os.path.exists(f"/proc/self/fd/{fd}")):
-                continue
-        except OSError:
-            pass
+        if node in _opened:
+            continue
         try:
             name = open(os.path.join(p, "device", "name")).read().strip()
         except OSError:
@@ -113,6 +149,7 @@ def open_inputs(fds):
             fd = os.open(node, os.O_RDONLY | os.O_NONBLOCK)
         except OSError:
             continue
+        _opened.add(node)
         fds[fd] = name
         log(f"ecoute {name or node}")
     return fds
@@ -151,8 +188,13 @@ def main():
                 log(f"jack {'branche' if value else 'retire'} -> route {mode}")
                 last_route = apply_route(mode, "jack")
                 sink = HP_SINK if value else SPK_SINK
+                want = "Headphones" if value else "Speakers"
                 for sess in sessions():
-                    pactl(sess, "set-default-sink", sink)
+                    _def, sinks = wpctl_sinks(sess)
+                    if want in sinks:
+                        wpctl(sess, "set-default", str(sinks[want]))
+                    else:
+                        pactl(sess, "set-default-sink", sink)
         # Defaut choisi dans les Reglages (poll 1/s).
         now = time.monotonic()
         if now - last_poll >= 1.0:
@@ -161,7 +203,9 @@ def main():
             for fd in fds:
                 bufs.setdefault(fd, b"")
             for sess in sessions():
-                sink = pactl(sess, "get-default-sink")
+                # wpctl d'abord (pactl absent du rootfs, terrain 48),
+                # pactl en repli s'il est present.
+                sink = wpctl_sinks(sess)[0] or pactl(sess, "get-default-sink")
                 mode = route_for(sink) if sink else None
                 if mode and mode != last_route:
                     last_route = apply_route(mode, f"defaut Reglages {sink}")

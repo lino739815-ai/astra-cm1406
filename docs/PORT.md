@@ -159,6 +159,18 @@ bascule aussi automatiquement. Les nœuds pro-audio portent les libellés
 `Speakers` / `Headphones` / `Internal microphone` pour les afficher
 correctement dans la page Son. Aucune commande terminal requise.
 
+**Terrain 48 — le pont Son passe sur `wpctl`.** Constat terrain :
+`pactl` est absent du rootfs publié (`wpctl` y est), donc la
+surveillance du sink par défaut du terrain 40 échouait en silence
+et la page Son des Réglages ne routait pas le codec. Le gardien
+interroge désormais `wpctl status` (marqueur `*` de la section
+Sinks ; les noms affichés sont les libellés `Speakers`/
+`Headphones` du terrain 40, que `route_for` reconnaît déjà) et
+`wpctl set-default <id>` pour aligner le défaut GUI sur le jack ;
+`pactl` reste en repli s'il est présent. La bascule jack reste
+directe par evdev (et les périphériques d'entrée ne sont plus
+ouverts en double).
+
 ## Mises à jour — le piège
 
 `astra-update` et le crochet postinstaleurs du noyau Debian appellent
