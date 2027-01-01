@@ -411,7 +411,7 @@ class TestWifiOverlay(unittest.TestCase):
         self.assertIn("cros_kbd_led_backlight", mods)
         ov = ROOT / "hardware/overlay"
         kbd = (ov / "usr/local/libexec/cm1406/kbdlight").read_text()
-        self.assertIn("KEY_KBDILLUMTOGGLE = 224", kbd)
+        self.assertIn("KEY_KBDILLUMTOGGLE = 228", kbd)
         self.assertIn("kbd_backlight", kbd)
         self.assertTrue((ov / "System/Library/Astra/services/"
                          "cm1406-kbdlight.service").exists())

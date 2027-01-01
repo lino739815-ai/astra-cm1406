@@ -18,9 +18,12 @@ import struct
 import time
 
 EV_KEY = 0x01
-KEY_KBDILLUMTOGGLE = 224
-KEY_KBDILLUMDOWN = 225
-KEY_KBDILLUMUP = 226
+# Codes reels (include/uapi/linux/input-event-codes.h) : 224/225 sont
+# BRIGHTNESSDOWN/UP (F6/F7, geres par sysboard — ne pas toucher).
+# Verifie sur l'appareil (terrain 41) : F8 = 228 sur cros_ec (event0).
+KEY_KBDILLUMTOGGLE = 228
+KEY_KBDILLUMDOWN = 226
+KEY_KBDILLUMUP = 227
 EVENT = struct.Struct("llHHI")  # timeval, type, code, value (64 bits)
 LEVELS = (0.0, 0.35, 0.7, 1.0)
 SETTLE = 0.25
