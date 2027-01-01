@@ -227,6 +227,30 @@ ses bornes). Validation simulée : lectures forcées à 2 → pas
 écritures du nœud, l'OSD reste approximatif ; le gain audible,
 lui, suit la cible du gardien.
 
+**Terrain 52 — le « 2 » lu partout était un regex, pas le shell.**
+Relecture des projets amont (`tnuproject/astraos`) à la demande :
+le shell (`sysboard/src/board.rs`, action `volup`/`voldown`) ne
+fait que `wpctl set-volume @DEFAULT_AUDIO_SINK@` sur le volume du
+nœud (±0,0625, `host.volume()`) — jamais d'ALSA, jamais `pactl`
+dans le Rust (l'amont installe `pulseaudio-utils`, notre rootfs
+publié non, d'où le terrain 48). Le shell est donc innocent de
+l'écrasement ALSA soupçonné au terrain 51. La vraie cause, cette
+fois lue dans la sortie `amixer cget` du stick : la ligne
+d'en-tête `; type=INTEGER,...,values=2,min=0,max=39` compte les
+**canaux** ; notre regex `values=(\d+)` prenait la première
+occurrence et lisait donc **toujours 2** comme volume depuis le
+terrain 49 — les pas écrivaient 3/1 depuis cette fausse base, et
+avec la cible interne du terrain 51 initialisée sur cette lecture,
+le gain matériel pouvait être conduit à 0 (perte totale de son
+rapportée après déploiement 50+51, récupérable par
+`audio-route speaker` + `cset ... 22,22`). Correctif : lecture
+sur la ligne `: values=N,N` uniquement
+(`":\s*values=(\d+)"`), validée sur la sortie `cget` réelle du
+stick (`(20, 39)` au lieu de `(2, 39)`) — les mocks de validation
+des terrains 49/51 ne contenaient pas la ligne d'en-tête, d'où les
+faux positifs. La cible interne du terrain 51 reste en place
+(inoffensive, et elle réaffirme la borne).
+
 ## Mises à jour — le piège
 
 `astra-update` et le crochet postinstaleurs du noyau Debian appellent
