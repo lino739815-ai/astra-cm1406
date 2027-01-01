@@ -72,6 +72,20 @@ echo "--- entree (touchpad 04F3:31C6, clavier cros_ec)"
 grep -iE '04F3|touchpad|cros_ec|keyboard' /proc/bus/input/devices 2>/dev/null | head -n 20 || true
 ls /sys/class/backlight/ 2>/dev/null || true
 ls /sys/class/leds/ 2>/dev/null || true
+echo "retro-eclairage clavier (noeuds *kbd_backlight*, terrain 39) :"
+for d in /sys/class/leds/*kbd_backlight*; do
+  [[ -d "$d" ]] || continue
+  echo "  $(basename "$d") brightness=$(cat "$d/brightness" 2>/dev/null) max=$(cat "$d/max_brightness" 2>/dev/null)"
+done
+ls -d /sys/class/leds/*kbd_backlight* >/dev/null 2>&1 \
+  || echo "  [PROBLEM] aucun noeud kbd_backlight : F8 ne peut rien allumer (module cros_kbd_led_backlight charge ?)"
+
+echo
+echo "--- veille (s2idle/deep, etat astrad, terrain 39)"
+echo "mem_sleep: $(cat /sys/power/mem_sleep 2>/dev/null || echo absent)"
+echo "suspend_stats: success=$(cat /sys/power/suspend_stats/success 2>/dev/null || echo ?) fail=$(cat /sys/power/suspend_stats/fail 2>/dev/null || echo ?)"
+echo "sleep.json (astrad) : $(cat /var/lib/astra/sleep.json 2>/dev/null || echo absent)"
+echo "elogind sleep.conf.d : $(cat /run/elogind/sleep.conf.d/60-astra.conf 2>/dev/null | tr '\n' ' ' || true)"
 
 echo
 echo "--- firmware en erreur (toutes causes)"

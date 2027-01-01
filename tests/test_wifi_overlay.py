@@ -339,35 +339,63 @@ class TestWifiOverlay(unittest.TestCase):
             hifi = (ROOT / f"hardware/overlay/usr/share/alsa/ucm2/{sub}/HiFi.conf").read_text()
             self.assertNotIn("EDIDFile", hifi)
 
-    def test_terrain36_methode_permux_ucm_bootsequence(self):
-        # Terrain 36 : methode permux (Debian pour CM1406). L'UCM route
-        # les front ends en BootSequence (sinon le probing ACP echoue et
-        # le profil HiFi disparait), bascule jack par JackControl ALSA,
-        # HDMI/DP conditionnels. La pile manuelle des terrains 29-35
-        # (pro-audio force, superviseur de session) est supprimee.
+    def test_terrain39_audio_retour_combo_prouve(self):
+        # Terrain 39 : retour au combo prouve sur la machine (terrains
+        # 29+34) — l'UCM permux du terrain 36 (BootSequence/JackControl,
+        # ecrit pour le driver mainline patche de permux) n'expose
+        # aucun profil HiFi sous le noyau 6.6 ChromeOS : aucun son.
+        # Combo restaure : UCM Arch (Speaker/Headphone/Internal Mic/Mic),
+        # WirePlumber force pro-audio avec suspend-timeout=0 (volume
+        # conserve), audio-route au boot. Le superviseur des terrains
+        # 30-35, lui, ne revient pas.
         base = ROOT / "hardware/overlay/usr/share/alsa/ucm2"
         conf = (base / "mt8189_rt5650/mt8189_rt5650.conf").read_text()
-        self.assertIn("BootSequence", conf)
-        self.assertIn("I2SOUT0_CH1 DL0_CH1", conf)
-        self.assertIn("DAC1 Playback Volume", conf)
+        self.assertNotIn("BootSequence [", conf)
         hifi = (base / "mt8189_rt5650/HiFi.conf").read_text()
-        self.assertIn('JackControl "Headphone Jack"', hifi)
-        self.assertIn('JackControl "Headset Mic Jack"', hifi)
-        self.assertIn("ControlExists", hifi)
-        self.assertNotIn("FullySpecifiedUCM", hifi)
+        for dev in ('SectionDevice."Speaker"', 'SectionDevice."Headphone"',
+                    'SectionDevice."Internal Mic"', 'SectionDevice."Mic"'):
+            self.assertIn(dev, hifi)
+        self.assertNotIn("JackControl", hifi)
         self.assertNotIn("EDIDFile", hifi)
+        self.assertIn("FullySpecifiedUCM", hifi)
         wp = (ROOT / "hardware/overlay/etc/wireplumber/wireplumber.conf.d/"
               "51-cm1406-audio.conf").read_text()
+        self.assertIn('device.profile = "pro-audio"', wp)
+        self.assertIn("session.suspend-timeout-seconds = 0", wp)
         self.assertIn("S16LE", wp)
-        self.assertNotIn("device.profile", wp)
+        ov = ROOT / "hardware/overlay"
+        self.assertTrue((ov / "usr/local/libexec/cm1406/audio-route").exists())
+        self.assertTrue((ov / "System/Library/Astra/services/"
+                         "cm1406-audio.service").exists())
         for rel in ("usr/local/libexec/cm1406/audio-profile",
                     "usr/local/libexec/cm1406/audio-jack",
                     "usr/local/libexec/cm1406/audio-session",
-                    "usr/local/libexec/cm1406/audio-route",
-                    "System/Library/Astra/services/cm1406-audio.service",
                     "System/Library/Astra/services/cm1406-audio-session.service",
                     "etc/cm1406/audio.conf"):
-            self.assertFalse((ROOT / "hardware/overlay" / rel).exists(), msg=rel)
+            self.assertFalse((ov / rel).exists(), msg=rel)
+
+    def test_terrain39_wifi_backlight_sleep(self):
+        # Terrain 39 : demasquage qui lance supplicant (astra-init ne
+        # demarre que les services connus au boot), module EC du
+        # retro-eclairage, gardien F8, bootcheck qui rapporte LED et
+        # etat de veille pour le prochain diagnostic.
+        unmask = (ROOT / "hardware/overlay/usr/local/libexec/cm1406/"
+                  "cm1406-wifi-unmask").read_text()
+        self.assertIn("setsid /usr/sbin/wpa_supplicant", unmask)
+        self.assertIn("pidof wpa_supplicant", unmask)
+        mods = (ROOT / "hardware/overlay/etc/modules-load.d/"
+                "astra-cm1406.conf").read_text()
+        self.assertIn("cros_kbd_led_backlight", mods)
+        ov = ROOT / "hardware/overlay"
+        kbd = (ov / "usr/local/libexec/cm1406/kbdlight").read_text()
+        self.assertIn("KEY_KBDILLUMTOGGLE = 224", kbd)
+        self.assertIn("kbd_backlight", kbd)
+        self.assertTrue((ov / "System/Library/Astra/services/"
+                         "cm1406-kbdlight.service").exists())
+        boot = (ov / "usr/local/libexec/cm1406/bootcheck").read_text()
+        self.assertIn("kbd_backlight", boot)
+        self.assertIn("mem_sleep", boot)
+        self.assertIn("sleep.json", boot)
 
     def test_terrain37_gpu_permux(self):
         # Terrain 37 : pilotes GPU permux (Mesa 26.3 panfrost/panvk/VAAPI).

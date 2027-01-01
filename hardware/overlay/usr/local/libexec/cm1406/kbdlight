@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""CM1406 — retro-eclairage clavier (F8) quand astrad ne le fait pas.
+
+astrad amont sait ecrire /sys/class/leds/*kbd_backlight*/brightness
+(action "keylight" de astrad/src/work.rs), mais encore faut-il que
+sysboard lui envoie la demande et que le noeud LED existe. Sur le
+CM1406 (constat terrain 39), F8 ne change rien : ce gardien ecoute
+les touches KBDILLUM* sur evdev et, si personne d'autre n'a bouge la
+luminosite dans les 250 ms, applique lui-meme le niveau (cycle pour
+TOGGLE, pas +/- pour UP/DOWN). Lance en root par le service
+cm1406-kbdlight ; aucun noeud LED = surveillance silencieuse (le
+bootcheck signale l'absence). Pur stdlib, comme les autres scripts.
+"""
+import glob
+import os
+import select
+import struct
+import time
+
+EV_KEY = 0x01
+KEY_KBDILLUMTOGGLE = 224
+KEY_KBDILLUMDOWN = 225
+KEY_KBDILLUMUP = 226
+EVENT = struct.Struct("llHHI")  # timeval, type, code, value (64 bits)
+LEVELS = (0.0, 0.35, 0.7, 1.0)
+SETTLE = 0.25
+
+
+def led_nodes():
+    out = []
+    for d in sorted(glob.glob("/sys/class/leds/*kbd_backlight*")):
+        b = os.path.join(d, "brightness")
+        if os.path.exists(b):
+            out.append((b, os.path.join(d, "max_brightness")))
+    return out
+
+
+def read_level(nodes):
+    vals = []
+    for b, m in nodes:
+        try:
+            cur = int(open(b).read().strip())
+            mx = int(open(m).read().strip()) if os.path.exists(m) else 1
+        except (OSError, ValueError):
+            continue
+        vals.append(cur / mx if mx > 0 else 0.0)
+    return vals
+
+
+def write_level(nodes, frac):
+    for b, m in nodes:
+        try:
+            mx = int(open(m).read().strip()) if os.path.exists(m) else 1
+        except (OSError, ValueError):
+            mx = 1
+        try:
+            with open(b, "w") as f:
+                f.write(str(int(round(frac * mx))))
+        except OSError:
+            pass
+
+
+def apply(code, before):
+    nodes = led_nodes()
+    if not nodes:
+        return
+    cur = read_level(nodes)
+    if cur != before:
+        return  # astrad/sysboard a deja agi : on ne double pas.
+    level = cur[0] if cur else 0.0
+    if code == KEY_KBDILLUMUP:
+        nxt = min([lv for lv in LEVELS if lv > level + 0.01] or [1.0])
+    elif code == KEY_KBDILLUMDOWN:
+        lower = [lv for lv in LEVELS if lv < level - 0.01]
+        nxt = max(lower) if lower else 0.0
+    else:  # toggle : niveau superieur, retour a 0 apres le max
+        nxt = 0.0
+        for lv in LEVELS:
+            if lv > level + 0.01:
+                nxt = lv
+                break
+    write_level(nodes, nxt)
+
+
+def open_inputs(fds):
+    for p in sorted(glob.glob("/sys/class/input/event*")):
+        node = "/dev/input/" + os.path.basename(p)
+        if any(os.readlink(f"/proc/self/fd/{fd}") == node
+               for fd in list(fds) if os.path.exists(f"/proc/self/fd/{fd}")):
+            continue
+        try:
+            name = open(os.path.join(p, "device", "name")).read().strip()
+        except OSError:
+            name = ""
+        try:
+            fd = os.open(node, os.O_RDONLY | os.O_NONBLOCK)
+        except OSError:
+            continue
+        fds[fd] = name
+        print(f"kbdlight: ecoute {name or node}", flush=True)
+    return fds
+
+
+def main():
+    fds = open_inputs({})
+    if not fds:
+        print("kbdlight: aucun peripherique d'entree lisible, sortie.", flush=True)
+        return 0
+    bufs = {fd: b"" for fd in fds}
+    while True:
+        try:
+            ready, _, _ = select.select(list(fds), [], [], 30)
+        except (OSError, ValueError):
+            time.sleep(1)
+            continue
+        if not ready:
+            # Re-decouvrir les event* apparus apres coup (dock, etc.).
+            new = open_inputs(fds)
+            for fd in new:
+                bufs.setdefault(fd, b"")
+            continue
+        for fd in ready:
+            try:
+                data = os.read(fd, 4096)
+            except OSError:
+                continue
+            if not data:
+                continue
+            bufs[fd] += data
+            while len(bufs[fd]) >= EVENT.size:
+                chunk, bufs[fd] = bufs[fd][:EVENT.size], bufs[fd][EVENT.size:]
+                _sec, _usec, etype, code, value = EVENT.unpack(chunk)
+                if etype != EV_KEY or value != 1:
+                    continue
+                if code not in (KEY_KBDILLUMTOGGLE, KEY_KBDILLUMDOWN,
+                                KEY_KBDILLUMUP):
+                    continue
+                before = read_level(led_nodes())
+                time.sleep(SETTLE)
+                apply(code, before)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
