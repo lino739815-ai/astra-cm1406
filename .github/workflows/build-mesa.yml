@@ -48,7 +48,27 @@ jobs:
           EOF
           # Snapshot Debian : Release expire -> apt l'ignore sans ce reglage.
           printf 'Acquire::Check-Valid-Until "false";\n' > /etc/apt/apt.conf.d/99snapshot
-          apt-get update
+          if ! apt-get update > /tmp/apt-update.log 2>&1; then
+            echo "::error::apt-get update (snapshot) en echec"
+            tail -20 /tmp/apt-update.log | while IFS= read -r l; do echo "::error::upd: $l"; done
+            exit 1
+          fi
+          tail -6 /tmp/apt-update.log | while IFS= read -r l; do echo "::notice::upd: $l"; done
+          ls /var/lib/apt/lists/ | head -8 | while IFS= read -r l; do echo "::notice::lists: $l"; done
+          # Repli automatique si le snapshot ne donne aucun candidat
+          # (constat CI terrain 56 : indices snapshot ignores par apt).
+          cand_dpkg="$(apt-cache policy dpkg-dev 2>/dev/null | awk '/Candidate:/{print $2}')"
+          echo "::notice::dpkg-dev candidat: ${cand_dpkg:-vide}"
+          if [ -z "$cand_dpkg" ] || [ "$cand_dpkg" = "(none)" ]; then
+            echo "::notice::repli deb.debian.org trixie + updates"
+            sed -i 's|URIs: .*|URIs: http://deb.debian.org/debian|' /etc/apt/sources.list.d/debian.sources
+            sed -i 's/^Suites: trixie$/Suites: trixie trixie-updates/' /etc/apt/sources.list.d/debian.sources
+            rm -f /etc/apt/apt.conf.d/99snapshot
+            if ! apt-get update > /tmp/apt-update2.log 2>&1; then
+              tail -20 /tmp/apt-update2.log | while IFS= read -r l; do echo "::error::upd2: $l"; done
+              exit 1
+            fi
+          fi
           echo "::notice::suites actives: $(grep -h '^Suites:' /etc/apt/sources.list.d/debian.sources)"
           for pkg in libc6 libzstd1; do apt-cache policy $pkg 2>&1 | head -3 | while IFS= read -r l; do echo "::notice::policy: $l"; done; done
           # Alignement des libs runtime de l'image sur les candidats de
