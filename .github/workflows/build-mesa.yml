@@ -82,7 +82,7 @@ jobs:
           # que le snapshot, solveur bloque malgre --allow-downgrades).
           # Contournement : telechargement des .deb candidats du
           # snapshot (apt-get download, aucune resolution) puis
-          # installation dpkg --force-depends en une transaction.
+          # installation dpkg --force-all en une transaction.
           # Conteneur jetable : les incoherences de versions forcees
           # n'ont pas de consequence durable.
           export DEBIAN_FRONTEND=noninteractive
@@ -93,6 +93,7 @@ jobs:
                   /^[a-z0-9][a-z0-9.+-]*$/ { print; in_alt=0; next }
                   /Depends:/ {
                     n = $NF
+                    if (substr(n,1,1) == "<") { in_alt=0; next }
                     alt = (substr(n,1,1) == "|") || ($0 ~ /\|Depends:/)
                     sub(/^\|/, "", n); sub(/:.*/, "", n)
                     if (alt) { if (!in_alt) print n; in_alt = 1 }
@@ -107,7 +108,7 @@ jobs:
             ls "$1"/*.deb >/dev/null 2>&1 || { echo "::error::aucun .deb dans $1"; return 1; }
             nb=$(ls "$1"/*.deb | wc -l)
             echo "::notice::installation forcee de $nb .deb ($1)"
-            if ! dpkg -i --force-depends "$1"/*.deb > /tmp/dpkg-i.log 2>&1; then
+            if ! dpkg -i --force-all "$1"/*.deb > /tmp/dpkg-i.log 2>&1; then
               echo "::error::dpkg -i en echec ($1)"
               grep -E "dpkg: error|dependency problems|conflicting" /tmp/dpkg-i.log | head -15 | while IFS= read -r l; do echo "::error::dpkg-i: $l"; done
               tail -15 /tmp/dpkg-i.log | while IFS= read -r l; do echo "::error::dpkg-i-tail: $l"; done
@@ -143,7 +144,7 @@ jobs:
           # Meme contournement que pour les outils : apt build-dep est
           # bloque par le solveur (image plus recente que le snapshot).
           # Noms extraits de debian/control, cloture telechargee,
-          # installation dpkg --force-depends, puis verification
+          # installation dpkg --force-all, puis verification
           # dpkg-checkbuilddeps avec rattrapage des fournisseurs de
           # paquets virtuels (ex. debhelper-compat -> debhelper).
           export DEBIAN_FRONTEND=noninteractive
@@ -154,6 +155,7 @@ jobs:
                   /^[a-z0-9][a-z0-9.+-]*$/ { print; in_alt=0; next }
                   /Depends:/ {
                     n = $NF
+                    if (substr(n,1,1) == "<") { in_alt=0; next }
                     alt = (substr(n,1,1) == "|") || ($0 ~ /\|Depends:/)
                     sub(/^\|/, "", n); sub(/:.*/, "", n)
                     if (alt) { if (!in_alt) print n; in_alt = 1 }
@@ -168,7 +170,7 @@ jobs:
             ls "$1"/*.deb >/dev/null 2>&1 || { echo "::error::aucun .deb dans $1"; return 1; }
             nb=$(ls "$1"/*.deb | wc -l)
             echo "::notice::installation forcee de $nb .deb ($1)"
-            if ! dpkg -i --force-depends "$1"/*.deb > /tmp/dpkg-i.log 2>&1; then
+            if ! dpkg -i --force-all "$1"/*.deb > /tmp/dpkg-i.log 2>&1; then
               echo "::error::dpkg -i en echec ($1)"
               grep -E "dpkg: error|dependency problems|conflicting" /tmp/dpkg-i.log | head -15 | while IFS= read -r l; do echo "::error::dpkg-i: $l"; done
               tail -15 /tmp/dpkg-i.log | while IFS= read -r l; do echo "::error::dpkg-i-tail: $l"; done
