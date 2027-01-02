@@ -187,7 +187,7 @@ jobs:
             f { print }
           ' debian/control \
           | tr '\n,' '\n\n' \
-          | sed -E 's/[ \t(\[<|:].*$//; s/^[ \t]+//' \
+          | sed -E 's/^[ \t]+//; s/[ \t(\[<|:].*$//' \
           | grep -E '^[a-z0-9][a-z0-9.+-]+$' | sort -u > /tmp/builddeps.txt
           grep -qx debhelper /tmp/builddeps.txt || echo debhelper >> /tmp/builddeps.txt
           echo "::notice::build-deps nommes: $(wc -l < /tmp/builddeps.txt)"
@@ -196,7 +196,7 @@ jobs:
           reste=$(dpkg-checkbuilddeps 2>&1 || true)
           if [ -n "$reste" ]; then
             printf '%s\n' "$reste" | while IFS= read -r l; do echo "::error::bd-reste: $l"; done
-            manquants=$(printf '%s\n' "$reste" | tr '\n,' '  ' | sed -n 's/.*Unmet build dependencies:[[:space:]]*//p' | tr ' ' '\n' | grep -E '^[a-z0-9][a-z0-9.+-]+$' | sort -u)
+            manquants=$(printf '%s\n' "$reste" | tr '\n,' '  ' | sed -n 's/.*[Uu]nmet build dependencies:[[:space:]]*//p' | tr ' ' '\n' | grep -E '^[a-z0-9][a-z0-9.+-]+$' | sort -u)
             for m in $manquants; do
               p=$(apt-cache showpkg "$m" 2>/dev/null | awk '/^Reverse Provides:/{f=1;next} f&&NF{print $1; exit}')
               if [ -n "$p" ]; then
