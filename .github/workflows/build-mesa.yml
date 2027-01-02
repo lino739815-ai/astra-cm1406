@@ -180,30 +180,28 @@ jobs:
             fi
           }
           cd build/mesa-*/
-          awk '
-            /^Build-Depends:/ { f=1; sub(/^[^:]*:[ \t]*/, ""); print; next }
-            /^Build-Depends-Indep:/ { f=1; sub(/^[^:]*:[ \t]*/, ""); print; next }
-            /^[A-Za-z][A-Za-z0-9-]*:/ { f=0 }
-            f { print }
-          ' debian/control \
-          | tr '\n,' '\n\n' \
-          | sed -E 's/^[ \t]+//; s/[ \t(\[<|:].*$//' \
-          | grep -E '^[a-z0-9][a-z0-9.+-]+$' | sort -u > /tmp/builddeps.txt
+          # Noms des dependances de build non satisfaites : lus par
+          # dpkg-checkbuilddeps lui-meme (analyseur officiel : il gere
+          # les restrictions d'arch, les profils et les suffixes
+          # :native/:any, qu'un parsing manuel de debian/control
+          # ratait — build-essential:native etait ainsi perdue).
+          dpkg-checkbuilddeps > /tmp/cbd0.log 2>&1 || true
+          cat /tmp/cbd0.log | tr '\n,' '  ' | sed -n 's/.*[Uu]nmet build dependencies:[[:space:]]*//p' | tr ' ' '\n' | sed 's/:.*//; s/(.*//' | grep -E '^[a-z0-9][a-z0-9.+-]+$' | sort -u > /tmp/builddeps.txt
           grep -qx debhelper /tmp/builddeps.txt || echo debhelper >> /tmp/builddeps.txt
-          echo "::notice::build-deps nommes: $(wc -l < /tmp/builddeps.txt)"
+          echo "::notice::build-deps a installer: $(wc -l < /tmp/builddeps.txt)"
           telecharge_cloture $(cat /tmp/builddeps.txt)
           installe_debs /tmp/debs || exit 1
           reste=$(dpkg-checkbuilddeps 2>&1 || true)
           if [ -n "$reste" ]; then
             printf '%s\n' "$reste" | while IFS= read -r l; do echo "::error::bd-reste: $l"; done
-            manquants=$(printf '%s\n' "$reste" | tr '\n,' '  ' | sed -n 's/.*[Uu]nmet build dependencies:[[:space:]]*//p' | tr ' ' '\n' | grep -E '^[a-z0-9][a-z0-9.+-]+$' | sort -u)
+            manquants=$(printf '%s\n' "$reste" | tr '\n,' '  ' | sed -n 's/.*[Uu]nmet build dependencies:[[:space:]]*//p' | tr ' ' '\n' | sed 's/:.*//; s/(.*//' | grep -E '^[a-z0-9][a-z0-9.+-]+$' | sort -u)
             for m in $manquants; do
+              echo "::notice::rattrapage pour $m"
+              telecharge_cloture "$m"
               p=$(apt-cache showpkg "$m" 2>/dev/null | awk '/^Reverse Provides:/{f=1;next} f&&NF{print $1; exit}')
               if [ -n "$p" ]; then
                 echo "::notice::fournisseur de $m: $p"
                 telecharge_cloture "$p"
-              else
-                echo "::notice::aucun fournisseur trouve pour $m"
               fi
             done
             installe_debs /tmp/debs || exit 1
