@@ -35,7 +35,7 @@ jobs:
         run: |
           # trixie SEUL (pas -updates) : melanger les suites casse les
           # versions exactes libc6-dev/libzstd-dev (constat CI terrain 56).
-          # Purge defensive des autres sources de l'image + pin trixie.
+          # Purge defensive des autres sources apt de l'image.
           rm -f /etc/apt/sources.list /etc/apt/sources.list.d/*.list
           cat > /etc/apt/sources.list.d/debian.sources <<'EOF'
           Types: deb deb-src
@@ -43,11 +43,6 @@ jobs:
           Suites: trixie
           Components: main
           Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
-          EOF
-          cat > /etc/apt/preferences.d/99-trixie-stable <<'EOF'
-          Package: *
-          Pin: release n=trixie
-          Pin-Priority: 1000
           EOF
           apt-get update
           echo "::notice::suites actives: $(grep -h '^Suites:' /etc/apt/sources.list.d/debian.sources)"
@@ -69,16 +64,16 @@ jobs:
       - name: Paquet source Mesa
         run: |
           : > /tmp/src.log
-          # NB: formes conditionnelles partout (bash -e des steps GH
-          # tuerait le step avant la capture d'erreur sinon).
-          if ! apt-get install -y --no-install-recommends dpkg-dev ca-certificates curl jq >> /tmp/src.log 2>&1; then
-            echo "::error::apt-install tentative 1 en echec"
-            tail -25 /tmp/src.log | while IFS= read -r l; do echo "::error::src-install: $l"; done
-            dmesg 2>/dev/null | grep -iE "out of memory|oom|killed process" | tail -3 | while IFS= read -r l; do echo "::error::dmesg: $l"; done
-            echo "retry apt-get install..."
-            if ! apt-get install -y --no-install-recommends dpkg-dev ca-certificates curl jq >> /tmp/src.log 2>&1; then
-              echo "::error::apt-install tentative 2 en echec"
-              tail -25 /tmp/src.log | while IFS= read -r l; do echo "::error::src-install2: $l"; done
+          # N'installer que les outils absents de l'image (dpkg-source y
+          # est normalement deja present). Formes conditionnelles (bash -e).
+          need=""
+          command -v dpkg-source >/dev/null || need="$need dpkg-dev"
+          command -v curl >/dev/null || need="$need curl"
+          command -v jq >/dev/null || need="$need jq"
+          if [ -n "$need" ]; then
+            echo "::notice::installation conditionnelle:$need"
+            if ! apt-get install -y --no-install-recommends $need >> /tmp/src.log 2>&1; then
+              tail -25 /tmp/src.log | while IFS= read -r l; do echo "::error::src-install: $l"; done
               exit 1
             fi
           fi
