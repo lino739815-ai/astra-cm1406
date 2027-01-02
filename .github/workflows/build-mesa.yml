@@ -46,6 +46,8 @@ jobs:
           Components: main
           Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
           EOF
+          # Snapshot Debian : Release expire -> apt l'ignore sans ce reglage.
+          printf 'Acquire::Check-Valid-Until "false";\n' > /etc/apt/apt.conf.d/99snapshot
           apt-get update
           echo "::notice::suites actives: $(grep -h '^Suites:' /etc/apt/sources.list.d/debian.sources)"
           for pkg in libc6 libzstd1; do apt-cache policy $pkg 2>&1 | head -3 | while IFS= read -r l; do echo "::notice::policy: $l"; done; done
