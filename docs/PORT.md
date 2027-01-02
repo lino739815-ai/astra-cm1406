@@ -95,6 +95,33 @@ l'installateur provisionne au moment de l'installation
 (`provision_gpu` dans `install/install-usb.sh`) — non bloquant : en cas
 d'échec, le Mesa Debian reste en place.
 
+**Terrain 54 — constats GPU vérifiés sur l'appareil (2026-12-30) :
+le noyau ChromeOS tient le Mali-G57 en DDK proprio, pas en
+mainline.** La prémisse ci-dessus (« seuls les pilotes utilisateurs
+changent ») est **infirmée pour ce noyau** par mesures directes :
+`dmesg` → `mali 13000000.gpu: Kernel DDK version r54p1-12eac0`,
+« Detected G-57 variant » ; le DDK est **compilé dans le noyau**
+(`lsmod` vide), nœud `/dev/mali0` présent ; `modinfo panfrost` et
+`modinfo panthor` → **« Module not found »** : aucun des deux
+pilotes mainline n'existe dans ce noyau. Or Mesa panfrost/panvk
+(permux) exigent un pilote noyau panfrost/panthor — incompatibles
+avec le DDK (interface différente) : **l'intégration permux du
+terrain 37 est donc inerte sur le noyau ChromeOS** (et, sur la clé
+de test antérieure au terrain 37, les libs permux sont absentes de
+toute façon). `/dev/dri/renderD128` appartient à `mediatek-drm`
+(l'affichage), pas au GPU. Aucune `libmali` userspace dans le
+rootfs : le bureau tourne en **rendu logiciel Mesa** (cohérent avec
+un usage fonctionnel mais sans accélération). Le champ GPU vide du
+gestionnaire de tâches est un **troisième** sujet, indépendant :
+l'amont (`sysboard/src/host.rs`, `cards()`) ne lit que
+`/sys/bus/pci/devices` classe `03xx` — un Mali de plateforme n'y
+paraît jamais, même avec un pilote fonctionnel (limitation amont,
+cosmétique). Pistes d'accélération réelles, hors périmètre actuel :
+blob userspace DDK `libmali` assorti r54p1 (externe, licence à
+clarifier) ou noyau mainline avec panfrost (remet en cause la
+chaîne de boot ré-signée). Pour les builds sur ce noyau,
+`ASTRA_EMBED_GPU=0` évite d'embarquer des libs inertes.
+
 Session (overlay `/etc/astra/environment`) : `PAN_MESA_DEBUG=gl3`
 (OpenGL 3.3, comme le `90permux-opengl` de permux ;
 `GDK_DISABLE=vulkan` pour que GTK4 ne tape pas le Vulkan expérimental
@@ -839,7 +866,9 @@ modules correspondants ne sont pas sur la clé.
     vérifier qu'il ne blackliste pas le Mali par erreur).
 12. GPU (terrain 37) : bureau sans artefacts sur le Mali-G57 avec le
     Mesa permux 26.3 (panfrost) ; `ASTRA_SAFE=1` toujours disponible
-    en repli si EGL échoue.
+    en repli si EGL échoue. **Infirmé terrain 54** : noyau ChromeOS en
+    DDK ARM r54p1 sans modules panfrost/panthor — Mesa permux inerte,
+    rendu logiciel (voir section GPU).
 13. `vulkaninfo` charge l'ICD panvk permux (expérimental : si une
     appli plante sur Vulkan, `VK_ICD_FILENAMES=` vide la ramène au
     Mesa Debian).
