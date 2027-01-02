@@ -75,19 +75,17 @@ jobs:
           fi
           echo "::notice::suites actives: $(grep -h '^Suites:' /etc/apt/sources.list.d/debian.sources)"
           for pkg in libc6 libzstd1; do apt-cache policy $pkg 2>&1 | head -3 | while IFS= read -r l; do echo "::notice::policy: $l"; done; done
-          # Alignement des libs runtime de l'image sur les candidats de
-          # la suite : l'image debian:trixie embarque des versions plus
-          # recentes (deb13u6) que les -dev de trixie (deb13u5), et apt
-          # refuse de retrograder seul -> build-dep impossible. On
-          # retrograde les deux libs concernees sur leur candidat.
-          for pkg in libc6 libzstd1; do
-            cand="$(apt-cache policy $pkg | awk '/Candidate:/{print $2}')"
-            inst="$(apt-cache policy $pkg | awk '/Installed:/{print $2}')"
-            if [ -n "$cand" ] && [ "$cand" != "(none)" ] && [ "$cand" != "$inst" ]; then
-              echo "::notice::alignement $pkg $inst -> $cand"
-              apt-get install -y --allow-downgrades "$pkg=$cand" || echo "::error::alignement $pkg en echec"
-            fi
-          done
+          # Alignement runtime <-> -dev : dans l'archive du moment, les
+          # libs runtime sont en deb13u6 mais les -dev livrees exigent
+          # encore deb13u5 (transition de point-release). Installer les
+          # -dev avec downgrades autorises fait retomber le runtime a la
+          # version exigeee : paire coherente pour build-dep ensuite.
+          if ! apt-get install -y --allow-downgrades libc6-dev libc6-dbg libzstd-dev > /tmp/align.log 2>&1; then
+            echo "::error::alignement -dev en echec"
+            tail -20 /tmp/align.log | while IFS= read -r l; do echo "::error::align: $l"; done
+            exit 1
+          fi
+          apt-cache policy libc6 libc6-dev | grep -E "^[a-z]|Candidate:|Installed:" | while IFS= read -r l; do echo "::notice::post-align: $l"; done
 
       - name: Paquet source Mesa
         run: |
