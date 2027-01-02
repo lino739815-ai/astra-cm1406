@@ -469,54 +469,77 @@ def embed_extras(root, version, fetch=None):
         log(f"   [warn] outils iw non integres ({e}) : repli provision_iw a l'install")
 
 
-def _load_permux_gpu():
-    try:
-        import permux_gpu
-        return permux_gpu
-    except ImportError:
-        import importlib.util
-        p = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                         "permux_gpu.py")
-        if not os.path.exists(p):
-            return None
-        spec = importlib.util.spec_from_file_location("permux_gpu", p)
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        return mod
+MESA_TARBALL_URL = ("https://github.com/lino739815-ai/astra-cm1406/releases/"
+                    "download/mesa-v0.1.0/astra-mesa-v0.1.0.tar.gz")
+MESA_MARKER = "usr/share/astra-cm1406/mesa-ours.version"
 
 
-def embed_gpu(root, fetch=None):
-    """Integre les pilotes GPU permux (Mesa 26.3 panfrost/panvk + VAAPI).
+def embed_mesa(root, fetch=None):
+    """Integre NOTRE Mesa (compile en CI depuis les sources upstream).
 
-    Terrain 37 : meme methode que permux (Debian pour CM1406) — leurs
-    paquets arm64 du depot APT sont telecharges et extraits dans le
-    rootfs (OpenGL cote a cote dans /usr/lib/permux/gl/lib active par
-    ld.so.conf.d, Vulkan panvk, VAAPI + firmware SCP). Le noyau reste
-    celui de ChromeOS (re-signe) : seuls les pilotes userspace changent.
-    Desactivable : ASTRA_EMBED_GPU=0. Echec = avertissement seulement,
-    l'installateur provisionne au besoin (provision_gpu).
+    Terrain 56 (demande utilisateur) : plus aucun binaire GPU permux.
+    Le workflow build-mesa compile le paquet source Mesa de Debian
+    trixie (Mesa upstream : panfrost + gallium-va) et publie les
+    bibliotheques arm64 en release mesa-v0.1.0 ; le builder les
+    telecharge et les extrait par-dessus le Mesa Debian du rootfs
+    (memes chemins standards, aucun chemin cote). Sous le noyau
+    d'essai terrain 55 (pilote panfrost upstream), c'est ce Mesa
+    qui accelere le Mali-G57.
+    Desactivable : ASTRA_EMBED_MESA=0. Echec = avertissement seulement :
+    le Mesa Debian du rootfs (panfrost deja present) reste en place,
+    et l'installateur retente le telechargement (provision_mesa).
     """
-    if fetch is None and os.environ.get("ASTRA_EMBED_GPU", "1") == "0":
-        log("== embed_gpu desactive (ASTRA_EMBED_GPU=0)")
+    if fetch is None and os.environ.get("ASTRA_EMBED_MESA", "1") == "0":
+        log("== embed_mesa desactive (ASTRA_EMBED_MESA=0)")
         return
-    mod = _load_permux_gpu()
-    if mod is None:
-        log("   [warn] tools/permux_gpu.py introuvable : GPU non integree")
+    fetch = fetch or _fetch
+    # Nettoyage paranoiaque : aucun residu userspace permux (terrain 37).
+    legacy = os.path.join(root, "usr/lib/permux")
+    if os.path.isdir(legacy):
+        shutil.rmtree(legacy, ignore_errors=True)
+        log("   ancien arbre GPU permux purge (/usr/lib/permux)")
+    try:
+        data = fetch(MESA_TARBALL_URL)
+    except Exception as e:
+        log(f"   [warn] Mesa maison non telecharge ({e}) : Mesa Debian du rootfs conserve")
         return
     try:
-        done = mod.install_gpu(root, fetch=fetch or _fetch, log=log)
-        log(f"== GPU permux integree au rootfs : {', '.join(done) or 'rien (voir warn)'}")
+        done = 0
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tf:
+            for raw_name in tf.getnames():
+                name = raw_name[2:] if raw_name.startswith("./") else raw_name
+                if not (name.startswith("usr/lib/aarch64-linux-gnu/")
+                        or name == MESA_MARKER):
+                    continue
+                member = tf.extractfile(raw_name)
+                if member is None:
+                    continue
+                dest = os.path.join(root, name)
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                with open(dest, "wb") as f:
+                    f.write(member.read())
+                mode = tf.getmember(raw_name).mode
+                if mode:
+                    os.chmod(dest, mode)
+                done += 1
+        if done == 0:
+            log("   [warn] tarball Mesa maison vide ou chemins inattendus : Mesa Debian conserve")
+            return
+        log(f"== Mesa maison integre au rootfs ({done} fichier(s), release mesa-v0.1.0)")
+        vf = os.path.join(root, MESA_MARKER)
+        if os.path.isfile(vf):
+            log(f"   version : {open(vf).read().strip()}")
         # Cache ld.so a jour pour le 1er demarrage (best effort en cross ;
         # le service cm1406-gpu regenere le cache natif a chaque boot).
         ld = shutil.which("ldconfig")
-        if ld and "permux-opengl" in done:
+        if ld:
             r = subprocess.run([ld, "-r", root], capture_output=True,
                                text=True, timeout=180)
             if r.returncode:
                 log(f"   [warn] ldconfig cross en echec ({r.returncode}) : "
                     "le service cm1406-gpu regenere le cache au boot")
     except Exception as e:
-        log(f"   [warn] GPU permux non integree ({e}) : repli provision_gpu a l'install")
+        log(f"   [warn] Mesa maison non integre ({e}) : Mesa Debian du rootfs conserve")
 
 
 def _load_permux_kernel():
@@ -676,7 +699,7 @@ def main(argv=None):
         log(f"   astraOS upstream detecte : version {upstream_version(root)}")
         transform_root(root, args.overlay, version)
         embed_extras(root, version)
-        embed_gpu(root)
+        embed_mesa(root)
         embed_kernel(root)
         out_abs = os.path.abspath(args.out)
         os.makedirs(os.path.dirname(out_abs), exist_ok=True)

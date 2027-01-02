@@ -1,4 +1,4 @@
 [Service]
-Description=CM1406 cache ld.so a jour (pilotes GPU permux Mesa 26.3)
+Description=CM1406 cache ld.so a jour (Mesa maison terrain 56)
 Type=oneshot
 Exec=/usr/sbin/ldconfig

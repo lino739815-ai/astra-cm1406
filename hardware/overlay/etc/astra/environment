@@ -1,11 +1,13 @@
 # Session Astra (lue par astrad a chaque lancement de programme).
-# Pilotes GPU permux (terrain 37) : OpenGL du Mali-G57 annonce 3.1 chez
-# Debian ; le mode gl3 ci-dessous monte a 3.3 (4.3 pour qui le demande),
-# comme la session X11 de permux (90permux-opengl).
-PAN_MESA_DEBUG=gl3
-# Vulkan (panvk permux) est experimental : seules les applis qui le
-# demandent l'utilisent ; GTK4 ne doit pas le prendre tout seul.
+# Terrain 56 : pilotes graphiques construits par nous (Mesa upstream
+# compile en CI depuis le paquet source Debian, release mesa-v0.1.0)
+# — plus aucun binaire permux. Sous le noyau d'essai (terrain 55),
+# panfrost accelere le Mali-G57 ; gl3 monte OpenGL a 3.3 pour le
+# bureau, nocrc evite les tuiles noires sur ce GPU.
+PAN_MESA_DEBUG=gl3,nocrc
+# Vulkan n'est pas livre dans notre pile (OpenGL uniquement) : GTK4
+# ne doit pas le tenter.
 GDK_DISABLE=vulkan
-# Decodeur video materiel MT8189 via VA-API (pilote v4l2_request permux).
+# Decodeur video materiel MT8189 via VA-API (mesa-va-drivers maison,
+# branche v4l2_request de Mesa upstream, chemin standard dri/).
 LIBVA_DRIVER_NAME=v4l2_request
-LIBVA_DRIVERS_PATH=/usr/local/lib/va

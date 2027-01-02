@@ -156,19 +156,40 @@ USB), panfrost effectif (`glxinfo`/renderer), et le reste du
 matériel sous noyau mainline (Wi-Fi mt7925e, son nau8825,
 rétroéclairage, veille) — le repli p2 garantit le retour.
 
-Session (overlay `/etc/astra/environment`) : `PAN_MESA_DEBUG=gl3`
-(OpenGL 3.3, comme le `90permux-opengl` de permux ;
-`GDK_DISABLE=vulkan` pour que GTK4 ne tape pas le Vulkan expérimental
-sans raison) et `LIBVA_DRIVER_NAME=v4l2_request` +
-`LIBVA_DRIVERS_PATH=/usr/local/lib/va`. Le cache du chargeur est
+**Terrain 56 — pile graphique maison, zéro binaire Permux (2026-12-30,
+demande utilisateur) :** les paquets userspace Mesa de Permux
+(terrain 37) sont **retirés** : plus d'`embed_gpu` téléchargeant
+leur dépôt APT, plus de provisionnement `provision_gpu` à
+l'installation, plus de `/usr/lib/permux/gl/lib` ni de
+`00-permux-opengl.conf`, plus de chemin VAAPI dédié. À la place,
+notre CI construit Mesa depuis le paquet source Debian trixie
+(code Mesa upstream : panfrost + gallium-va `v4l2_request`) —
+workflow `.github/workflows/build-mesa.yml`, publication en
+release `mesa-v0.1.0` — et le builder l'intègre par-dessus le Mesa
+Debian du rootfs (`embed_mesa`, mêmes chemins standards ;
+`ASTRA_EMBED_MESA=0` pour désactiver), avec le même repli côté
+installateur (`provision_mesa`). Release injoignable = le Mesa
+Debian du rootfs est conservé (il contient déjà `panfrost_dri.so`).
+Le noyau d'essai du terrain 55 ne change pas : le pilote noyau
+panfrost est du code upstream Linux/Mesa, pas un pilote Permux
+(seul l'emballage « noyau mainline + patches MT8189 » vient de
+chez eux). Validation attendue après réinstallation : sous le
+noyau d'essai, `glxinfo` annonce un renderer Panfrost (Mali-G57)
+avec notre Mesa ; sous le noyau ChromeOS de repli, rendu logiciel
+inchangé (terrain 54).
+
+Session (overlay `/etc/astra/environment`, terrain 56) :
+`PAN_MESA_DEBUG=gl3,nocrc` (OpenGL 3.3 pour le bureau, tuiles noires
+évitées sur Mali-G57) ; `GDK_DISABLE=vulkan` (notre pile ne livre
+pas de Vulkan) ; `LIBVA_DRIVER_NAME=v4l2_request` (driver VAAPI de
+notre Mesa, chemin standard `dri/`). Le cache du chargeur est
 régénéré au démarrage par le service `cm1406-gpu`, et par
 `ldconfig -r <root>` au build quand c'est possible.
 
 Vérification sur la machine : lancer le bureau (écran sans artefacts),
-`vulkaninfo` (ICD panvk présent), `vainfo` (driver `v4l2_request`,
-profils H.264/VP9). Attention : le Vulkan permux est expérimental —
-si une application plante sur Vulkan, `VK_ICD_FILENAMES=` (vide) la
-ramène au Mesa Debian.
+`glxinfo` (renderer Panfrost sous le noyau d'essai), `vainfo`
+(driver `v4l2_request`, profils H.264/VP9). `vulkaninfo` sans ICD
+est normal : notre pile ne livre pas de Vulkan (terrain 56).
 
 - module noyau : **Panfrost** (OpenGL ES) ou **Panthor** (Vulkan) selon les
   options du noyau 6.6 ChromeOS du CM1406 — à lire dans le journal
@@ -358,12 +379,14 @@ modules correspondants ne sont pas sur la clé.
 
 ### Pilotes vidéo / GPU (terrain 37)
 
-- [ ] Bureau sans artefacts sur le Mali-G57 avec le Mesa permux 26.3
-      (panfrost) ; `ASTRA_SAFE=1` toujours disponible en repli.
-- [ ] `vulkaninfo` charge l'ICD panvk permux (expérimental : si une
-      appli plante, `VK_ICD_FILENAMES=` vide la ramène au Mesa Debian).
+- [ ] Bureau sans artefacts sur le Mali-G57 avec notre Mesa maison
+      (terrain 56, panfrost) sous le noyau d'essai ; `ASTRA_SAFE=1`
+      toujours disponible en repli.
+- [ ] `vulkaninfo` sans ICD : normal, notre pile ne livre pas de
+      Vulkan (terrain 56 ; ne pas réintroduire l'ICD panvk Permux).
 - [ ] `vainfo` montre le driver `v4l2_request` avec H.264/VP9 en
-      décodage matériel ; le firmware SCP est en place sous
+      décodage matériel (mesa-va-drivers maison, chemin standard) ;
+      le firmware SCP est en place sous
       `/usr/lib/firmware/updates/mediatek/mt8189/`.
 
 ## Check-list de test sur l'appareil
@@ -906,12 +929,15 @@ modules correspondants ne sont pas sur la clé.
     avec essai noyau permux/panfrost (p1) + repli ChromeOS (p2) —
     valider `glxinfo` (renderer Panfrost) sous le noyau permux, la
     promotion automatique après 1 minute de session, et le repli
-    automatique après 3 échecs simulés.
-13. `vulkaninfo` charge l'ICD panvk permux (expérimental : si une
-    appli plante sur Vulkan, `VK_ICD_FILENAMES=` vide la ramène au
-    Mesa Debian).
+    automatique après 3 échecs simulés. **Terrain 56** : le Mesa
+    est construit par notre CI depuis les sources upstream/Debian
+    (plus aucun binaire Permux) ; `glxinfo` doit annoncer Panfrost
+    avec notre Mesa sous le noyau d'essai.
+13. Vulkan : notre pile ne livre pas d'ICD (terrain 56, Mesa OpenGL
+    uniquement) — `vulkaninfo` sans ICD est normal.
 14. `vainfo` montre le driver `v4l2_request` avec H.264/VP9 en
-    décodage matériel ; le firmware SCP est en place sous
+    décodage matériel (mesa-va-drivers maison, terrain 56) ; le
+    firmware SCP est en place sous
     `/usr/lib/firmware/updates/mediatek/mt8189/`.
 15. Rétroéclairage clavier (terrain 39) : F8 allume/éteint ; à défaut,
     le bootcheck doit montrer un nœud `*kbd_backlight*` dans
