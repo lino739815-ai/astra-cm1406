@@ -116,11 +116,45 @@ gestionnaire de tâches est un **troisième** sujet, indépendant :
 l'amont (`sysboard/src/host.rs`, `cards()`) ne lit que
 `/sys/bus/pci/devices` classe `03xx` — un Mali de plateforme n'y
 paraît jamais, même avec un pilote fonctionnel (limitation amont,
-cosmétique). Pistes d'accélération réelles, hors périmètre actuel :
-blob userspace DDK `libmali` assorti r54p1 (externe, licence à
-clarifier) ou noyau mainline avec panfrost (remet en cause la
-chaîne de boot ré-signée). Pour les builds sur ce noyau,
-`ASTRA_EMBED_GPU=0` évite d'embarquer des libs inertes.
+cosmétique). Pistes d'accélération réelles : blob userspace DDK
+`libmali` assorti r54p1 (externe, licence à clarifier) ou noyau
+mainline avec panfrost. La seconde voie a été prise au terrain 55.
+Pour les builds mono-noyau ChromeOS, `ASTRA_EMBED_GPU=0` évite
+d'embarquer des libs inertes.
+
+**Terrain 55 — double slot noyau, essai permux/panfrost (2026-12-30,
+à valider au champ) :** permux (Debian pour la même machine) prouve
+qu'un noyau mainline (linux-next + patches MT8189/tarkin) avec
+panfrost fait tourner KDE/Wayland sur ce CM1406. Nous adoptons la
+même voie sans jamais bricker la clé : le builder
+(`tools/permux_kernel.py`, `embed_kernel()`, désactivable par
+`ASTRA_EMBED_KERNEL=0`) télécharge le `.deb` `linux-image-permux`
+(depuis `apt.permux.qd.je`, version résolue via le `Depends` du
+méta-paquet) et embarque `Image`, les DTBs tarkin et les modules
+dans le tarball, plus les outils Debian nécessaires sur la machine
+(`update-initramfs`/`kmod`/`cpio`/`klibc-utils`, `mkimage`,
+`cgpt`/`futility`). Si le tarball porte ce noyau, l'installateur
+partitionne en **deux slots de 128 Mio** : p1 = noyau permux en
+**slot d'essai** (`successful=0`, 3 essais, priorité 15), p2 =
+noyau ChromeOS re-signé en **repli garanti**, p3 = racine. Le
+slot d'essai est un **FIT mono-DTB signé devkeys** (`mkimage` +
+`futility vbutil_kernel --pack` ; `vtbuild` de permux n'est pas
+disponible ici) : le DTB est celui de **cet** appareil, choisi par
+comparaison du `compatible` et de la propriété `linux,keymap` avec
+l'arbre en cours d'exécution ; l'initrd est généré sur la machine
+en chroot arm64 natif (`update-initramfs`). Si le firmware échoue
+3 fois sur p1, il démarre p2 automatiquement. Après 1 minute de
+session bureau sous le noyau permux, le service overlay
+`cm1406-kernel-check` promeut le slot d'essai
+(`successful=1`, définitif) — miroir du `permux-kernel-check` de
+permux. Toute préparation permux qui échoue dégrade en
+installation ChromeOS seule sur ce layout (cmdline adaptée) : la
+clé démarre toujours. Forcer le repli ChromeOS à tout moment,
+depuis ChromeOS VT2 : `sudo cgpt add -i 1 -P 0 <clé>`. Reste à
+valider au champ : boot du FIT par depthcharge, initrd (racine
+USB), panfrost effectif (`glxinfo`/renderer), et le reste du
+matériel sous noyau mainline (Wi-Fi mt7925e, son nau8825,
+rétroéclairage, veille) — le repli p2 garantit le retour.
 
 Session (overlay `/etc/astra/environment`) : `PAN_MESA_DEBUG=gl3`
 (OpenGL 3.3, comme le `90permux-opengl` de permux ;
@@ -868,7 +902,11 @@ modules correspondants ne sont pas sur la clé.
     Mesa permux 26.3 (panfrost) ; `ASTRA_SAFE=1` toujours disponible
     en repli si EGL échoue. **Infirmé terrain 54** : noyau ChromeOS en
     DDK ARM r54p1 sans modules panfrost/panthor — Mesa permux inerte,
-    rendu logiciel (voir section GPU).
+    rendu logiciel (voir section GPU). **Terrain 55** : double slot
+    avec essai noyau permux/panfrost (p1) + repli ChromeOS (p2) —
+    valider `glxinfo` (renderer Panfrost) sous le noyau permux, la
+    promotion automatique après 1 minute de session, et le repli
+    automatique après 3 échecs simulés.
 13. `vulkaninfo` charge l'ICD panvk permux (expérimental : si une
     appli plante sur Vulkan, `VK_ICD_FILENAMES=` vide la ramène au
     Mesa Debian).
@@ -885,6 +923,10 @@ modules correspondants ne sont pas sur la clé.
 ## Risques connus
 
 - **Mesa ↔ noyau 6.6 ChromeOS** pour le Mali (voir GPU ci-dessus) : risque n°1.
+  Terrain 55 y répond par le slot d'essai permux/panfrost ; risques
+  déplacés sur le boot du FIT/depthcharge et l'initrd USB, couverts
+  par le repli ChromeOS automatique (p2) tant que le slot d'essai
+  n'est pas promu.
 - **Rétroéclairage clavier** : dépend du nœud LED EC (`*kbd_backlight*`
   dans `/sys/class/leds`, listé au bootcheck). F8 passe par astrad
   (`keylight`) avec repli par le gardien evdev `cm1406-kbdlight`

@@ -306,6 +306,39 @@ get_rootfs() {
 }
 get_rootfs
 
+# --- Terrain 55 : mode double slot (acceleration graphique) -----------------
+# Le noyau ChromeOS signe tient le Mali-G57 via le DDK ARM proprio
+# (terrain 54) : Mesa panfrost ne peut pas accelerer dessus. Si le
+# tarball embarque le noyau mainline permux (panfrost, prouve sur
+# CM1406 par permuxlinux), l'installateur partitionne en DEUX slots
+# noyau de 128 Mio : p1 = permux en slot d'essai (priorite 15, essais
+# limites), p2 = noyau ChromeOS signe en repli garanti, p3 = racine.
+# Toute preparation permux qui echoue degrade en install ChromeOS
+# seule sur ce layout : jamais de cle brickee. La detection se fait
+# AVANT le partitionnement (le layout en depend) et est memorisee
+# dans l'etat pour la reprise.
+PERMUX_MODE=0
+if (( RESUMING )) && [[ -n "$(state_get PERMUX_MODE)" ]]; then
+  PERMUX_MODE="$(state_get PERMUX_MODE)"
+else
+  if [[ -f "$ROOTFS_FILE" ]] && bsdtar -tf "$ROOTFS_FILE" 2>/dev/null \
+       | grep -q 'boot/permux-kernel/Image$'; then
+    PERMUX_MODE=1
+  fi
+  state_set PERMUX_MODE "$PERMUX_MODE"
+fi
+if (( PERMUX_MODE )); then
+  ROOT_IDX=3
+  ROOT_START_SECTORS=532480
+  PART_PROGRAMME="p1 noyau permux 128 Mio (KERN-A, essai), p2 noyau ChromeOS 128 Mio (KERN-B, repli), p3 racine (ASTRA) — EFFACE la cle"
+else
+  ROOT_IDX=2
+  ROOT_START_SECTORS=139264
+  PART_PROGRAMME="p1 noyau 64 Mio (KERN-A), p2 racine (ASTRA) — EFFACE la cle"
+fi
+part_root="$(ac_part "$DEV" "$ROOT_IDX")"
+echo "== Mode d'installation : $( (( PERMUX_MODE )) && echo 'double slot (terrain 55, GPU panfrost)' || echo 'mono-noyau ChromeOS (historique)' )"
+
 # --- Programme (dry-run) ----------------------------------------------------
 if (( DRY_RUN )); then
   cat <<EOF
@@ -331,8 +364,13 @@ futility vbutil_kernel --repack "$KERNEL_TMP_DIR/kernel.bin" --oldblob "$KERNEL_
   --keyblock "$KB" --signprivate "$SK" --config "$KERNEL_TMP_DIR/cmdline" --flags 0
 futility vbutil_kernel --verify "$KERNEL_TMP_DIR/kernel.bin" >/dev/null \
   || die "Le noyau re-signe ne verifie pas. Cle non touchee."
-(( $(stat -c %s "$KERNEL_TMP_DIR/kernel.bin") <= 64 * 1024 * 1024 )) \
-  || die "Noyau signe trop grand pour la partition p1 de 64 Mio."
+if (( PERMUX_MODE )); then
+  (( $(stat -c %s "$KERNEL_TMP_DIR/kernel.bin") <= 128 * 1024 * 1024 )) \
+    || die "Noyau ChromeOS signe trop grand pour un slot de 128 Mio."
+else
+  (( $(stat -c %s "$KERNEL_TMP_DIR/kernel.bin") <= 64 * 1024 * 1024 )) \
+    || die "Noyau signe trop grand pour la partition p1 de 64 Mio."
+fi
 
 echo "== Activation du demarrage USB en mode Developpeur..."
 ac_enable_usb_boot || die "crossystem n'a pas active le demarrage USB (voir ci-dessus)."
@@ -367,19 +405,27 @@ release_stick() {
 if (( RESUMING )) && step_done partition; then
   echo "== [reprise] Table de partitions de $DEV conservee."
 else
-  echo "== Partitionnement de $DEV (GPT ChromeOS : p1 noyau, p2 racine)..."
+  echo "== Partitionnement de $DEV (GPT ChromeOS)..."
   release_stick
   state_del STEP_extract STEP_inject STEP_complete
   total_sectors="$(blockdev --getsz "$DEV")"
-  (( total_sectors > 139264 + 4 * 2097152 )) \
+  (( total_sectors > ROOT_START_SECTORS + 4 * 2097152 )) \
     || die "Cle trop petite (il faut environ 4 Gio pour le systeme ; 16 Gio recommande)."
-  wipe_from=139264
+  wipe_from="$ROOT_START_SECTORS"
   dd if=/dev/zero of="$DEV" bs=512 seek="$wipe_from" count=8192 conv=notrunc,fsync status=none 2>/dev/null || true
   cgpt create "$DEV"
   cgpt boot -p "$DEV"
-  cgpt add -i 1 -t kernel -b 8192 -s 131072 -l KERN-A -S 1 -T 1 -P 15 "$DEV"
-  cgpt add -i 2 -t data -b 139264 -s $((total_sectors - 139264 - 2048)) -l ASTRA "$DEV"
-  expected2=$((total_sectors - 139264 - 2048))
+  if (( PERMUX_MODE )); then
+    # Terrain 55 : deux slots noyau de 128 Mio (262144 secteurs).
+    # p1 = permux (essai), p2 = ChromeOS (repli garanti), p3 = racine.
+    cgpt add -i 1 -t kernel -b 8192 -s 262144 -l KERN-A -S 1 -T 1 -P 15 "$DEV"
+    cgpt add -i 2 -t kernel -b 270336 -s 262144 -l KERN-B -S 1 -T 0 -P 10 "$DEV"
+    cgpt add -i 3 -t data -b 532480 -s $((total_sectors - 532480 - 2048)) -l ASTRA "$DEV"
+  else
+    cgpt add -i 1 -t kernel -b 8192 -s 131072 -l KERN-A -S 1 -T 1 -P 15 "$DEV"
+    cgpt add -i 2 -t data -b 139264 -s $((total_sectors - 139264 - 2048)) -l ASTRA "$DEV"
+  fi
+  expected2=$((total_sectors - ROOT_START_SECTORS - 2048))
   size2=0
   for _ in 1 2 3 4 5; do
     sync
@@ -387,34 +433,34 @@ else
     elif command -v partprobe >/dev/null 2>&1; then partprobe "$DEV" 2>/dev/null || true
     else blockdev --rereadpt "$DEV" 2>/dev/null || true; fi
     sleep 1
-    size2="$(blockdev --getsz "$part2" 2>/dev/null || echo 0)"
+    size2="$(blockdev --getsz "$part_root" 2>/dev/null || echo 0)"
     (( size2 >= expected2 - 4096 )) && break
     unmount_all || true
     sleep 2
   done
   cgpt show "$DEV"
   (( size2 >= expected2 - 4096 )) \
-    || die "Le noyau voit encore l'ancienne table ($part2 = $size2 secteurs au lieu de ~$expected2). Debranchez/rebranchez la cle sans ouvrir le Files app, puis relancez."
-  state_set STICK_PARTUUID "$(cgpt show -i 2 -u "$DEV" | tr '[:upper:]' '[:lower:]')"
+    || die "Le noyau voit encore l'ancienne table ($part_root = $size2 secteurs au lieu de ~$expected2). Debranchez/rebranchez la cle sans ouvrir le Files app, puis relancez."
+  state_set STICK_PARTUUID "$(cgpt show -i "$ROOT_IDX" -u "$DEV" | tr '[:upper:]' '[:lower:]')"
   mark_done partition
 fi
-[[ -b "$part1" && -b "$part2" ]] || die "Partitions $part1 / $part2 absentes. Debranchez/rebranchez la cle puis relancez."
+[[ -b "$part1" && -b "$part_root" ]] || die "Partitions $part1 / $part_root absentes. Debranchez/rebranchez la cle puis relancez."
 
 STICK_MARK_REL="var/lib/astra-cm1406/install-extracted"
 if (( RESUMING )) && step_done extract; then
-  echo "== [reprise] Rootfs deja extrait ; montage de $part2."
+  echo "== [reprise] Rootfs deja extrait ; montage de $part_root."
   release_stick
   mkdir -p "$MNT"
-  mount "$part2" "$MNT"
+  mount "$part_root" "$MNT"
   [[ -f "$MNT/$STICK_MARK_REL" ]] \
     || die "L'etat dit que le rootfs est extrait, mais la cle ne porte pas la marque. Recommencez sans reprise (repondre non a la reprise)."
 else
-  echo "== Formatage de $part2 en ext4 (etiquette ASTRA)..."
+  echo "== Formatage de $part_root en ext4 (etiquette ASTRA)..."
   state_del STEP_extract STEP_inject STEP_complete
   release_stick
-  mkfs.ext4 -F -L ASTRA "$part2"
+  mkfs.ext4 -F -L ASTRA "$part_root"
   mkdir -p "$MNT"
-  mount "$part2" "$MNT"
+  mount "$part_root" "$MNT"
   echo "== Extraction du rootfs astra-cm1406..."
   bsdtar -xpf "$ROOTFS_FILE" -C "$MNT"
   sync
@@ -620,8 +666,8 @@ else
   echo "== Pilotes GPU permux deja presents dans le rootfs (tarball a jour)."
 fi
 
-ROOT_PARTUUID="$(blkid -s PARTUUID -o value "$part2" 2>/dev/null || true)"
-[[ -n "$ROOT_PARTUUID" ]] || ROOT_PARTUUID="$(cgpt show -i 2 -u "$DEV")"
+ROOT_PARTUUID="$(blkid -s PARTUUID -o value "$part_root" 2>/dev/null || true)"
+[[ -n "$ROOT_PARTUUID" ]] || ROOT_PARTUUID="$(cgpt show -i "$ROOT_IDX" -u "$DEV")"
 printf 'PARTUUID=%s / ext4 defaults,noatime 0 1\n' "$ROOT_PARTUUID" > "$MNT/etc/fstab"
 
 mkdir -p "$MNT/var/lib/astra-cm1406" "$MNT/etc/astra-cm1406"
@@ -632,6 +678,10 @@ mkdir -p "$MNT/var/lib/astra-cm1406" "$MNT/etc/astra-cm1406"
   echo "rootfs=$ROOTFS_NAME"
   echo "rootfs_bytes=$(stat -c %s "$ROOTFS_FILE" 2>/dev/null || echo inconnu)"
   echo "partuuid=$ROOT_PARTUUID"
+  if [[ -f "$MNT/boot/permux-kernel/kver" ]]; then
+    echo "kernel_permux=$(cat "$MNT/boot/permux-kernel/kver")"
+    echo "kernel_slots=permux:p1(trial) chromeos:p2(fallback)"
+  fi
 } > "$MNT/var/lib/astra-cm1406/installed.txt"
 echo "$KVER" > "$MNT/etc/astra-cm1406/install-kernel.txt"
 sync
@@ -654,18 +704,156 @@ rootfs_init_present "$MNT" || die "Rootfs anormal : /sbin/init manquant."
 [[ -f "$MNT/System/Library/Astra/services/astrad.service" ]] || die "Rootfs anormal : service astrad manquant."
 echo "== Rootfs verifie : astra-init, bureau et services presents ; noyau $KVER en place."
 
-# --- Noyau sur p1 -------------------------------------------------------------
-echo "== Ecriture du noyau signe sur $part1..."
-dd if="$KERNEL_TMP_DIR/kernel.bin" of="$part1" bs=1M conv=fsync status=progress
-sync
-echo "== Relecture et verification..."
-ksize="$(stat -c %s "$KERNEL_TMP_DIR/kernel.bin")"
-dd if="$part1" of="$KERNEL_TMP_DIR/readback.bin" bs=1M count=$(( (ksize + 1048575) / 1048576 )) status=none
-head -c "$ksize" "$KERNEL_TMP_DIR/readback.bin" > "$KERNEL_TMP_DIR/readback.trim"
-[[ "$(md5sum < "$KERNEL_TMP_DIR/readback.trim" | awk '{print $1}')" == "$(md5sum < "$KERNEL_TMP_DIR/kernel.bin" | awk '{print $1}')" ]] \
-  || die "La relecture du noyau differe de ce qui a ete ecrit. Essayez un autre port USB ou une autre cle."
-futility vbutil_kernel --verify "$KERNEL_TMP_DIR/readback.trim" >/dev/null || die "Le noyau sur $part1 ne verifie pas."
-cgpt add -i 1 -S 1 -T 1 -P 15 "$DEV"
+# --- Terrain 55 : slot d'essai noyau permux (panfrost) ----------------------
+# Toute erreur ici degrade en noyau ChromeOS seul (appelee en contexte
+# conditionnel : set -e est suspendu dans le corps de la fonction).
+prepare_permux_kernel() { # $1 = racine du rootfs montee ; produit $KERNEL_TMP_DIR/permux.bin
+  local mnt="$1" pk="$mnt/boot/permux-kernel"
+  [[ -f "$pk/Image" && -f "$pk/kver" ]] || return 1
+  local kver
+  kver="$(cat "$pk/kver")"
+  [[ -d "$mnt/usr/lib/modules/$kver" ]] \
+    || { echo "   [permux] modules $kver absents du rootfs" >&2; return 1; }
+  [[ -x "$mnt/usr/sbin/update-initramfs" ]] \
+    || { echo "   [permux] update-initramfs absent du rootfs (outils Debian non integres au build)" >&2; return 1; }
+  [[ -x "$mnt/usr/bin/mkimage" ]] \
+    || { echo "   [permux] mkimage absent du rootfs (u-boot-tools non integre au build)" >&2; return 1; }
+  local dtbname=""
+  dtbname="$(python3 "$REPO_ROOT/tools/permux_kernel.py" select-dtb "$pk/dtb" /proc/device-tree 2>/dev/null)" || dtbname=""
+  [[ -n "$dtbname" && -f "$pk/dtb/$dtbname" ]] \
+    || { echo "   [permux] aucun DTB compatible avec cet appareil" >&2; return 1; }
+  echo "== Noyau permux $kver : DTB $dtbname ; generation de l'initrd en chroot arm64 natif..."
+
+  local initrd_rel="boot/initrd-permux.img"
+  rm -f "$mnt/$initrd_rel"
+  mount --bind /dev "$mnt/dev" 2>/dev/null || return 1
+  mount --bind /proc "$mnt/proc" 2>/dev/null || { umount "$mnt/dev" 2>/dev/null || true; return 1; }
+  mount --bind /sys "$mnt/sys" 2>/dev/null || true
+  local ok=1
+  chroot "$mnt" /usr/sbin/update-initramfs -c -k "$kver" -o "/$initrd_rel" || ok=0
+  if (( ok )) && [[ -f "$mnt/$initrd_rel" ]] \
+       && (( $(stat -c %s "$mnt/$initrd_rel") > 70 * 1024 * 1024 )); then
+    # MODULES=most du .deb : tous les modules, trop volumineux pour le
+    # slot de 128 Mio avec le noyau (~33 Mio). Liste explicite stockage.
+    echo "   [permux] initrd complet trop volumineux : regeneration en liste explicite..."
+    mkdir -p "$mnt/etc/initramfs-tools/conf.d"
+    printf 'MODULES=list\n' > "$mnt/etc/initramfs-tools/conf.d/astra-permux-modules.conf"
+    local modfile="$mnt/etc/initramfs-tools/modules"
+    touch "$modfile"
+    if ! grep -q 'astra-permux-storage' "$modfile"; then
+      {
+        echo "# astra-permux-storage (terrain 55 : racine USB/eMMC)"
+        for m in ext4 jbd2 mbcache crc32c_generic mmc_core mmc_block \
+                 sdhci sdhci_mtk sdhci_pltfm sd_mod sr_mod scsi_mod \
+                 xhci_hcd xhci_pci xhci_plat_hcd ehci_hcd ehci_pci \
+                 uas usb_storage nvme nvme_core; do
+          echo "$m"
+        done
+      } >> "$modfile"
+    fi
+    rm -f "$mnt/$initrd_rel"
+    chroot "$mnt" /usr/sbin/update-initramfs -c -k "$kver" -o "/$initrd_rel" || ok=0
+  fi
+
+  # FIT (mono-DTB, cle de cet appareil) assemble en chroot pour les
+  # bibliotheques Debian du rootfs, puis signe avec nos devkeys.
+  local stage_rel="tmp/permux-stage"
+  if (( ok )); then
+    mkdir -p "$mnt/$stage_rel"
+    cp "$pk/Image" "$mnt/$stage_rel/Image"
+    cp "$mnt/$initrd_rel" "$mnt/$stage_rel/initrd.img"
+    cp "$pk/dtb/$dtbname" "$mnt/$stage_rel/device.dtb"
+    python3 "$REPO_ROOT/tools/permux_kernel.py" its \
+      "/$stage_rel/Image" "/$stage_rel/initrd.img" "/$stage_rel/device.dtb" \
+      "$mnt/$stage_rel/fit.its" || ok=0
+    (( ok )) && chroot "$mnt" /usr/bin/mkimage -f "/$stage_rel/fit.its" \
+      "/$stage_rel/fit.itb" >/dev/null || ok=0
+  fi
+  umount "$mnt/sys" 2>/dev/null || true
+  umount "$mnt/proc" 2>/dev/null || true
+  umount "$mnt/dev" 2>/dev/null || true
+  (( ok )) || { echo "   [permux] generation initrd/FIT en echec" >&2; return 1; }
+  [[ -f "$mnt/$stage_rel/fit.itb" ]] || { echo "   [permux] FIT non produit" >&2; return 1; }
+  cp "$mnt/$stage_rel/fit.itb" "$KERNEL_TMP_DIR/permux-fit.itb"
+  rm -rf "$mnt/$stage_rel"
+  (( $(stat -c %s "$KERNEL_TMP_DIR/permux-fit.itb") <= 120 * 1024 * 1024 )) \
+    || { echo "   [permux] FIT trop grand pour un slot de 128 Mio" >&2; return 1; }
+
+  # Cmdline du slot 1 : la racine est ROOT_IDX-1 partitions plus loin.
+  local upstream=""
+  [[ -f "$pk/cmdline.upstream" ]] && upstream="$(cat "$pk/cmdline.upstream")"
+  printf '%s\n' "console= loglevel=7 init=/sbin/init root=PARTUUID=%U/PARTNROFF=$((ROOT_IDX - 1)) rootwait rw net.ifnames=0 lsm=capability,landlock,yama,bpf cpuidle.governor=teo irqchip.gicv3_pseudo_nmi=1 cfg80211.ieee80211_regdom=FR $upstream" \
+    > "$KERNEL_TMP_DIR/permux-cmdline"
+  # Le FIT tient lieu de vmlinuz : depthcharge sait l'ouvrir (kernel +
+  # ramdisk + fdt). vtbuild (permux) n'est pas disponible ici.
+  futility vbutil_kernel --pack "$KERNEL_TMP_DIR/permux.bin" \
+    --keyblock "$KB" --signprivate "$SK" --version 1 \
+    --vmlinuz "$KERNEL_TMP_DIR/permux-fit.itb" \
+    --config "$KERNEL_TMP_DIR/permux-cmdline" --flags 0 \
+    || { echo "   [permux] signature du FIT impossible" >&2; return 1; }
+  futility vbutil_kernel --verify "$KERNEL_TMP_DIR/permux.bin" >/dev/null \
+    || { echo "   [permux] FIT signe qui ne se verifie pas" >&2; return 1; }
+  (( $(stat -c %s "$KERNEL_TMP_DIR/permux.bin") <= 128 * 1024 * 1024 )) \
+    || { echo "   [permux] blob signe trop grand pour un slot de 128 Mio" >&2; return 1; }
+  printf 'permux_slot=1\nchromeos_slot=2\npermux_kver=%s\n' "$kver" \
+    > "$mnt/etc/astra-cm1406/kernel-slots.txt"
+  echo "== Slot d'essai permux pret : Image + $dtbname + initrd, signe devkeys."
+  return 0
+}
+
+write_kernel_slot() { # $1 = index GPT, $2 = peripherique, $3 = blob signe
+  local idx="$1" dev="$2" blob="$3"
+  echo "== Ecriture du noyau signe sur $dev (slot $idx)..."
+  dd if="$blob" of="$dev" bs=1M conv=fsync status=progress
+  sync
+  echo "== Relecture et verification..."
+  local ksize
+  ksize="$(stat -c %s "$blob")"
+  dd if="$dev" of="$KERNEL_TMP_DIR/readback.bin" bs=1M count=$(( (ksize + 1048575) / 1048576 )) status=none
+  head -c "$ksize" "$KERNEL_TMP_DIR/readback.bin" > "$KERNEL_TMP_DIR/readback.trim"
+  [[ "$(md5sum < "$KERNEL_TMP_DIR/readback.trim" | awk '{print $1}')" == "$(md5sum < "$blob" | awk '{print $1}')" ]] \
+    || die "La relecture du noyau sur $dev differe de ce qui a ete ecrit. Essayez un autre port USB ou une autre cle."
+  futility vbutil_kernel --verify "$KERNEL_TMP_DIR/readback.trim" >/dev/null || die "Le noyau sur $dev ne verifie pas."
+}
+
+# --- Ecriture des noyaux sur les slots --------------------------------------
+PERMUX_OK=0
+if (( PERMUX_MODE )); then
+  echo "== Preparation du slot d'essai permux (terrain 55)..."
+  if prepare_permux_kernel "$MNT"; then
+    PERMUX_OK=1
+  else
+    echo "[!] Preparation permux impossible : repli noyau ChromeOS seul (la cle demarre quand meme)." >&2
+  fi
+fi
+
+if (( PERMUX_MODE && PERMUX_OK )); then
+  # Repli garanti d'abord (p2, PARTNROFF=1 deja dans kernel.bin), puis
+  # l'essai permux (p1). Le firmware tente p1 ; s'il echoue 3 fois, il
+  # demarre p2 automatiquement. Promotion de p1 apres 1 minute de
+  # session bureau sous le noyau permux (service cm1406-kernel-check).
+  write_kernel_slot 2 "$part2" "$KERNEL_TMP_DIR/kernel.bin"
+  write_kernel_slot 1 "$part1" "$KERNEL_TMP_DIR/permux.bin"
+  cgpt add -i 1 -S 0 -T 3 -P 15 "$DEV"
+  cgpt add -i 2 -S 1 -T 0 -P 10 "$DEV"
+elif (( PERMUX_MODE )); then
+  # Degrade sur layout double slot : ChromeOS sur p1, cmdline adaptee
+  # a la racine p3 (PARTNROFF adapte), p2 desactive.
+  printf '%s\n' "$(printf '%s' "$CMDLINE_BASE" | sed "s/PARTNROFF=1/PARTNROFF=$((ROOT_IDX - 1))/")" \
+    > "$KERNEL_TMP_DIR/cmdline-dual"
+  futility vbutil_kernel --repack "$KERNEL_TMP_DIR/kernel-dual.bin" \
+    --oldblob "$KERNEL_TMP_DIR/stock.bin" --keyblock "$KB" --signprivate "$SK" \
+    --config "$KERNEL_TMP_DIR/cmdline-dual" --flags 0 \
+    || die "Re-signature degradee impossible."
+  futility vbutil_kernel --verify "$KERNEL_TMP_DIR/kernel-dual.bin" >/dev/null \
+    || die "Noyau degrade invalide."
+  write_kernel_slot 1 "$part1" "$KERNEL_TMP_DIR/kernel-dual.bin"
+  cgpt add -i 1 -S 1 -T 1 -P 15 "$DEV"
+  cgpt add -i 2 -S 0 -T 0 -P 0 "$DEV"
+else
+  write_kernel_slot 1 "$part1" "$KERNEL_TMP_DIR/kernel.bin"
+  cgpt add -i 1 -S 1 -T 1 -P 15 "$DEV"
+fi
 cgpt show "$DEV"
 sync
 mark_done complete
@@ -673,6 +861,22 @@ RESUMABLE=0
 
 umount "$MNT" || true
 rmdir "$MNT" 2>/dev/null || true
+
+if (( PERMUX_MODE && PERMUX_OK )); then
+  cat <<EOF
+[Rappel terrain 55 : acceleration graphique]
+ - Le slot p1 (noyau permux + panfrost) part en ESSAI : 3 demarrages
+   pour se valider. Apres 1 minute de session bureau sous ce noyau,
+   le service cm1406-kernel-check le promeut definitivement.
+ - Si le firmware echoue 3 fois sur p1, il demarre automatiquement
+   le noyau ChromeOS (p2) : la cle n'est jamais brickee.
+ - Pour forcer ChromeOS tout de suite (depuis ChromeOS VT2) :
+       sudo cgpt add -i 1 -P 0 $DEV
+ - Panfrost OK ? Dans l'assistant Astra / un terminal :
+       glxinfo 2>/dev/null | grep -i -m1 "renderer|panfrost"
+       ls /dev/dri/
+EOF
+fi
 
 cat <<EOF
 ==========================================================

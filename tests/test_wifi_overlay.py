@@ -592,6 +592,210 @@ class TestWifiOverlay(unittest.TestCase):
         self.assertIn("Terrain 54", port)
         self.assertIn("infirmée pour ce noyau", port)
 
+    def test_terrain55_builder_noyau_permux(self):
+        # Terrain 55 : le builder integre Image + DTBs + modules du
+        # .deb linux-image-permux resolu via le meta-paquet du depot
+        # APT permux (Depends), plus les outils Debian d'amorcage.
+        # Echec reseau = warn seulement (mode mono-noyau conserve).
+        import gzip
+        import importlib.util
+        import io
+        import sys
+        import tarfile
+        import tempfile
+
+        sys.path.insert(0, str(ROOT / "tools"))
+        spec = importlib.util.spec_from_file_location(
+            "permux_kernel", ROOT / "tools/permux_kernel.py")
+        pk = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(pk)
+
+        def fake_deb(files):
+            buf = io.BytesIO()
+            with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+                for name, data in files.items():
+                    info = tarfile.TarInfo(name)
+                    info.size = len(data)
+                    tf.addfile(info, io.BytesIO(data))
+            payload = buf.getvalue()
+
+            def member(name, body):
+                hdr = (name.encode().ljust(16) + b"0".ljust(12)
+                       + b"0".ljust(6) + b"0".ljust(6)
+                       + b"100644".ljust(8)
+                       + str(len(body)).encode().ljust(10) + b"`\n")
+                pad = b"\n" if len(body) % 2 else b""
+                return hdr + body + pad
+
+            return (b"!<arch>\n" + member("debian-binary/", b"2.0\n")
+                    + member("data.tar.gz/", payload))
+
+        kver = "9.9.9-test"
+        kernel_deb = fake_deb({
+            f"boot/Image-{kver}": b"IMAGEBYTES",
+            f"boot/cmdline-{kver}": b"quiet splash loglevel=3",
+            f"boot/dtb-{kver}/tarkin-first.dtb": b"DTB1",
+            f"boot/dtb-{kver}/tarkin-full.dtb": b"DTB2",
+            f"usr/lib/modules/{kver}/modules.dep": b"",
+            f"usr/lib/modules/{kver}/kernel/panfrost.ko": b"KO",
+        })
+        empty_deb = fake_deb({})
+        index = (
+            "Package: linux-image-permux\n"
+            "Version: 9.9\n"
+            f"Depends: linux-image-{kver} (= 9.9)\n"
+            "Filename: pool/main/linux-image-permux_9.9_arm64.deb\n"
+            "\n"
+            f"Package: linux-image-{kver}\n"
+            "Version: 9.9.9-test\n"
+            f"Filename: pool/main/linux-image-{kver}_9.9.9-test_arm64.deb\n"
+            "\n"
+        )
+        listing = ('<a href="tool_1.0_arm64.deb">x</a>'
+                   '<a href="tool_1.0_all.deb">y</a>')
+
+        def fake_fetch(url):
+            if url.endswith("/Packages"):
+                return index.encode()
+            if "deb.debian.org" in url and url.endswith("/"):
+                return listing.encode()
+            if "linux-image-" in url and url.endswith(".deb"):
+                return kernel_deb
+            return empty_deb
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            got = pk.install_kernel(str(root), fetch=fake_fetch,
+                                    log=lambda *a: None)
+            self.assertEqual(got, kver)
+            dest = root / "boot/permux-kernel"
+            self.assertEqual((dest / "Image").read_bytes(), b"IMAGEBYTES")
+            self.assertEqual((dest / "kver").read_text().strip(), kver)
+            self.assertEqual(
+                sorted(p.name for p in (dest / "dtb").iterdir()),
+                ["tarkin-first.dtb", "tarkin-full.dtb"])
+            self.assertTrue((dest / "cmdline.upstream").exists())
+            self.assertTrue(
+                (root / "usr/lib/modules" / kver / "kernel/panfrost.ko").exists())
+
+    def test_terrain55_select_dtb_keymap(self):
+        # Terrain 55 : le DTB signe est celui de CET appareil —
+        # compatible commun le plus long, departage par la propriete
+        # linux,keymap de l'arbre en cours d'execution.
+        import importlib.util
+        import struct
+        import sys
+        import tempfile
+
+        sys.path.insert(0, str(ROOT / "tools"))
+        spec = importlib.util.spec_from_file_location(
+            "permux_kernel", ROOT / "tools/permux_kernel.py")
+        pk = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(pk)
+
+        def build_fdt(compat, keymap):
+            strings = [b"compatible", b"linux,keymap"]
+            strtab, offs = b"", {}
+            for s in strings:
+                offs[s] = len(strtab)
+                strtab += s + b"\0"
+
+            def tok(t):
+                return struct.pack(">I", t)
+
+            def prop(name, val):
+                pad = (4 - len(val) % 4) % 4
+                return tok(3) + struct.pack(">II", len(val),
+                                             offs[name]) + val + b"\0" * pad
+
+            def begin(name):
+                n = name + b"\0"
+                pad = (4 - len(n) % 4) % 4
+                return tok(1) + n + b"\0" * pad
+
+            st = (begin(b"") + prop(b"compatible", compat)
+                  + begin(b"keyboard-controller")
+                  + prop(b"linux,keymap", keymap) + tok(2) + tok(2) + tok(9))
+            off_st = 56
+            hdr = struct.pack(">10I", 0xD00DFEED,
+                              off_st + len(st) + len(strtab), off_st,
+                              off_st + len(st), 40, 17, 0, 0,
+                              len(strtab), len(st)) + b"\0" * 16
+            return hdr + st + strtab
+
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            (d / "tarkin-first.dtb").write_bytes(build_fdt(
+                b"asus,tarkin\0mediatek,mt8189\0", b"KM-FIRST\0"))
+            (d / "tarkin-full.dtb").write_bytes(build_fdt(
+                b"asus,tarkin\0mediatek,mt8189\0", b"KM-FULL\0"))
+            run = d / "run"
+            kb = run / "soc/spi@11010800/ec@0/keyboard-controller"
+            kb.mkdir(parents=True)
+            (run / "compatible").write_bytes(
+                b"asus,tarkin\0mediatek,mt8189\0")
+            (kb / "linux,keymap").write_bytes(b"KM-FULL\0")
+            self.assertEqual(pk.select_dtb(str(d), str(run)),
+                             "tarkin-full.dtb")
+            # Sans keymap connue : repli sur le prefixe compatible.
+            (kb / "linux,keymap").unlink()
+            self.assertIn(pk.select_dtb(str(d), str(run)),
+                          ("tarkin-first.dtb", "tarkin-full.dtb"))
+
+    def test_terrain55_installeur_double_slot(self):
+        # Terrain 55 : detection par le tarball, slots 128 Mio x2,
+        # essai p1 (pv -S 0 -T 3 -P 15), repli ChromeOS p2, degrade
+        # propre si la preparation permux echoue, FIT mono-DTB signe
+        # devkeys (mkimage + futility --pack, pas de vtbuild).
+        inst = (ROOT / "install/install-usb.sh").read_text()
+        self.assertIn("boot/permux-kernel/Image$", inst)
+        self.assertIn("PERMUX_MODE", inst)
+        self.assertIn("-s 262144 -l KERN-A", inst)
+        self.assertIn("-s 262144 -l KERN-B", inst)
+        self.assertIn("prepare_permux_kernel", inst)
+        self.assertIn("write_kernel_slot", inst)
+        self.assertIn("cgpt add -i 1 -S 0 -T 3 -P 15", inst)
+        self.assertIn("cgpt add -i 2 -S 1 -T 0 -P 10", inst)
+        self.assertIn("PARTNROFF=$((ROOT_IDX - 1))", inst)
+        self.assertIn("kernel-dual.bin", inst)
+        self.assertIn("kernel-slots.txt", inst)
+        self.assertIn("update-initramfs -c -k", inst)
+        self.assertIn("mkimage -f", inst)
+        self.assertIn("vbutil_kernel --pack", inst)
+        self.assertNotIn("vtbuild \"$k\"", inst)
+        builder = (ROOT / "tools/make-rootfs.py").read_text()
+        self.assertIn("embed_kernel(root)", builder)
+        self.assertIn("ASTRA_EMBED_KERNEL", builder)
+
+    def test_terrain55_service_promotion(self):
+        # Terrain 55 : service miroir de permux-kernel-check —
+        # apres 1 minute de session sous le noyau permux, le slot
+        # d'essai est promu (successful=1, tries=0, priorite 15) ;
+        # sans effet hors noyau permux vise.
+        ov = ROOT / "hardware/overlay"
+        script = ov / "usr/local/libexec/cm1406/kernel-check"
+        self.assertTrue(script.exists())
+        text = script.read_text()
+        self.assertIn("kernel-slots.txt", text)
+        self.assertIn("uname -r", text)
+        self.assertIn("sleep 60", text)
+        self.assertIn("cgpt add -i \"$SLOT\" -S 1 -T 0 -P 15", text)
+        svc = (ov / "System/Library/Astra/services/"
+               "cm1406-kernel-check.service").read_text()
+        self.assertIn("Exec=/usr/local/libexec/cm1406/kernel-check", svc)
+
+    def test_terrain55_scripts_layout_aware(self):
+        # Terrain 55 : les scripts de diagnostic/reparation ne
+        # supposent plus racine=p2/PARTNROFF=1 (layout double slot).
+        lib = (ROOT / "scripts/lib-chromeos.sh").read_text()
+        self.assertIn("ac_astra_root_index", lib)
+        sc = (ROOT / "scripts/set-cmdline.sh").read_text()
+        self.assertIn("PARTNROFF=$PARTNROFF", sc)
+        self.assertIn("ROOT_IDX", sc)
+        ck = (ROOT / "scripts/check-usb.sh").read_text()
+        self.assertIn("ac_astra_root_index", ck)
+        self.assertIn('cgpt show -i "$ROOT_IDX"', ck)
+
     def test_terrain39_wifi_backlight_sleep(self):
         # Terrain 39 : demasquage qui lance supplicant (astra-init ne
         # demarre que les services connus au boot), module EC du

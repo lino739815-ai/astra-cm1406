@@ -29,12 +29,17 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 . "$ROOT_DIR/scripts/lib-chromeos.sh"
 ac_is_safe_usb_disk "$DEV" || die "Refus : $DEV n'est pas une cle USB sure (voir ci-dessus)."
 ac_is_astra_stick "$DEV" \
-  || die "$DEV n'est pas une cle installee par astra-cm1406 (p1 noyau + p2 etiquettee ASTRA)."
+  || die "$DEV n'est pas une cle installee par astra-cm1406 (p1 noyau + racine etiquettee ASTRA)."
 
-P1="$(ac_part "$DEV" 1)"; P2="$(ac_part "$DEV" 2)"
+# Terrain 55 : en double slot, p1/p2 sont les noyaux et la racine est
+# p3 ; PARTNROFF vaut alors 2 pour le slot 1 (ici toujours la cible,
+# priorite maximale). En mode historique (racine p2), PARTNROFF=1.
+ROOT_IDX="$(ac_astra_root_index "$DEV")"
+PARTNROFF=$((ROOT_IDX - 1))
+P1="$(ac_part "$DEV" 1)"; P2="$(ac_part "$DEV" "$ROOT_IDX")"
 [[ -b "$P1" && -b "$P2" ]] || die "Partitions $P1 / $P2 absentes."
 
-BASE='console= loglevel=7 init=/sbin/init root=PARTUUID=%U/PARTNROFF=1 rootwait rw noinitrd net.ifnames=0 lsm=capability,landlock,yama,bpf cpuidle.governor=teo irqchip.gicv3_pseudo_nmi=1 cfg80211.ieee80211_regdom=FR'
+BASE="console= loglevel=7 init=/sbin/init root=PARTUUID=%U/PARTNROFF=$PARTNROFF rootwait rw noinitrd net.ifnames=0 lsm=capability,landlock,yama,bpf cpuidle.governor=teo irqchip.gicv3_pseudo_nmi=1 cfg80211.ieee80211_regdom=FR"
 case "$MODE" in
   --debug) CMDLINE="${BASE/rootwait/rootdelay=20} panic=5 ignore_loglevel" ;;
   --basic) CMDLINE="$BASE astra.graphics=basic" ;;
