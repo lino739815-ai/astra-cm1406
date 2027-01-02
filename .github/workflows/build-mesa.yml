@@ -33,7 +33,10 @@ jobs:
     steps:
       - name: Sources Debian (deb + deb-src)
         run: |
-          # Snapshot Debian fige (2025-12-01) : archive toujours coherente
+          # Snapshot Debian fige (2025-12-01) en HTTP (constat CI : le
+          # HTTPS y echoue en verification de certificat dans le
+          # conteneur ; l'integrite reste assuree par la signature GPG).
+          # Archive toujours coherente
           # en interne. deb.debian.org trixie courant est, au moment du
           # terrain 56, en pleine transition de point-release (runtime
           # deb13u6 vs -dev deb13u5) et rend build-dep impossible.
@@ -41,7 +44,7 @@ jobs:
           rm -f /etc/apt/sources.list /etc/apt/sources.list.d/*.list
           cat > /etc/apt/sources.list.d/debian.sources <<'EOF'
           Types: deb deb-src
-          URIs: https://snapshot.debian.org/archive/debian/20251201T000000Z/
+          URIs: http://snapshot.debian.org/archive/debian/20251201T000000Z/
           Suites: trixie
           Components: main
           Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
