@@ -216,7 +216,12 @@ jobs:
       - name: Compilation (.deb arm64 natif)
         run: |
           cd build/mesa-*/
-          dpkg-buildpackage -b -aarm64 --no-sign -j"$(nproc)"
+          if ! dpkg-buildpackage -b -aarm64 --no-sign -j"$(nproc)" > /tmp/compile.log 2>&1; then
+            echo "::error::dpkg-buildpackage en echec"
+            grep -E "error:|ERROR|Failed|FAILED|not found|No such file" /tmp/compile.log | head -30 | while IFS= read -r l; do echo "::error::compile: $l"; done
+            tail -40 /tmp/compile.log | while IFS= read -r l; do echo "::error::compile-tail: $l"; done
+            exit 1
+          fi
           ls -lh ../*.deb
 
       - name: Assemblage du tarball Mesa maison
