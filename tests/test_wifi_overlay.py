@@ -576,6 +576,22 @@ class TestWifiOverlay(unittest.TestCase):
         self.assertIn("nxt = 0.0 if level > 0.5 else 1.0", kbd)
         self.assertIn("LEVELS = (0.0, 0.35, 0.7, 1.0)", kbd)
 
+    def test_terrain54_gpu_ddk_constats(self):
+        # Terrain 54 : constats GPU verifies sur l'appareil —
+        # noyau ChromeOS en DDK ARM r54p1 built-in (/dev/mali0),
+        # modules panfrost/panthor absents du noyau (modinfo
+        # not found), pas de libmali userspace : l'integration
+        # permux du terrain 37 est inerte sur ce noyau (rendu
+        # logiciel). Le champ GPU vide du gestionnaire de taches
+        # vient de la detection amont PCI-only (cards()).
+        ov = ROOT / "hardware/overlay"
+        modules = (ov / "etc/modules-load.d/astra-cm1406.conf").read_text()
+        self.assertIn("r54p1", modules)
+        self.assertIn("/dev/mali0", modules)
+        port = (ROOT / "docs/PORT.md").read_text()
+        self.assertIn("Terrain 54", port)
+        self.assertIn("infirmée pour ce noyau", port)
+
     def test_terrain39_wifi_backlight_sleep(self):
         # Terrain 39 : demasquage qui lance supplicant (astra-init ne
         # demarre que les services connus au boot), module EC du
