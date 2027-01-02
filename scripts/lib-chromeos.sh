@@ -112,12 +112,30 @@ ac_enable_usb_boot() {
   return 0
 }
 
+ac_astra_root_index() {
+  # Index de la partition racine ASTRA (2 en mode mono-noyau historique,
+  # 3 en mode double slot terrain 55 : p1/p2 noyaux, p3 racine).
+  # Repli 2 si cgpt/etiquette illisibles (comportement historique).
+  local dev="$1" i lbl
+  command -v cgpt >/dev/null 2>&1 || { echo 2; return 0; }
+  for i in 1 2 3 4 5 6; do
+    lbl="$(cgpt show -i "$i" -l "$dev" 2>/dev/null || true)"
+    if [[ "$lbl" == "$CM1406_STICK_LABEL" ]]; then
+      echo "$i"
+      return 0
+    fi
+  done
+  echo 2
+}
+
 ac_is_astra_stick() {
   # Vrai si le disque ressemble a une cle installee par install-usb.sh :
-  # p1 = partition noyau ChromeOS (GUID type), p2 etiquettee ASTRA.
-  local dev="$1"
+  # p1 = partition noyau (GUID type), racine etiquettee ASTRA (p2 en
+  # mode historique, p3 en double slot terrain 55).
+  local dev="$1" ri
   command -v cgpt >/dev/null 2>&1 || return 1
   cgpt show -i 1 -t "$dev" 2>/dev/null | grep -qi "$CM1406_KERNEL_TYPE_GUID" || return 1
-  [[ "$(cgpt show -i 2 -l "$dev" 2>/dev/null)" == "$CM1406_STICK_LABEL" ]] || return 1
+  ri="$(ac_astra_root_index "$dev")"
+  [[ "$(cgpt show -i "$ri" -l "$dev" 2>/dev/null)" == "$CM1406_STICK_LABEL" ]] || return 1
   return 0
 }

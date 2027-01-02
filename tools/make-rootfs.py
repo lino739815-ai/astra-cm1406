@@ -213,11 +213,15 @@ def strip_debian_kernel(root):
     os.makedirs(moddir, exist_ok=True)
     with open(os.path.join(moddir, "README-cm1406.txt"), "w") as f:
         f.write(
-            "Ce repertoire est volontairement vide dans l'archive astra-cm1406.\n"
-            "install/install-usb.sh y recopie les modules du noyau ChromeOS\n"
-            "( /lib/modules/<version-du-noyau-en-cours> ) au moment de\n"
-            "l'installation sur la cle : le CM1406 (MT8189) ne demarre pas\n"
-            "avec le noyau Debian generique de l'ISO ARM64.\n"
+            "Ce repertoire est volontairement vide de modules Debian dans\n"
+            "l'archive astra-cm1406. install/install-usb.sh y recopie les\n"
+            "modules du noyau ChromeOS ( /lib/modules/<version-en-cours> )\n"
+            "au moment de l'installation sur la cle : le CM1406 (MT8189)\n"
+            "ne demarre pas avec le noyau Debian generique de l'ISO ARM64.\n"
+            "Terrain 55 : le noyau mainline permux (panfrost) peut aussi\n"
+            "s'y trouver sous son <kver> (voir /boot/permux-kernel/kver) :\n"
+            "il est signe en slot d'essai, le noyau ChromeOS restant le\n"
+            "repli garanti.\n"
         )
     bootdir = os.path.join(root, "boot")
     stripped = 0
@@ -351,10 +355,17 @@ def verify_root(root):
         else:
             warns.append("sysboard n'est pas un ELF lisible : verification d'architecture passee")
 
-    # Aucun noyau Debian residuel.
+    # Aucun noyau Debian residuel (sauf le noyau permux de terrain 55,
+    # integre apres transform_root par embed_kernel : logo si kver).
     moddir = os.path.join(root, "usr/lib/modules")
     leftovers = [n for n in os.listdir(moddir)] if os.path.isdir(moddir) else []
-    need(leftovers in ([], ["README-cm1406.txt"]),
+    pk = os.path.join(root, "boot/permux-kernel/kver")
+    allowed = [[], ["README-cm1406.txt"]]
+    if os.path.isfile(pk):
+        kver = open(pk).read().strip()
+        allowed.append(sorted(["README-cm1406.txt", kver]))
+        allowed.append([kver])
+    need(sorted(leftovers) in allowed,
          f"modules Debian residuels dans /usr/lib/modules : {leftovers}")
     bootdir = os.path.join(root, "boot")
     stray = []
@@ -508,6 +519,49 @@ def embed_gpu(root, fetch=None):
         log(f"   [warn] GPU permux non integree ({e}) : repli provision_gpu a l'install")
 
 
+def _load_permux_kernel():
+    try:
+        import permux_kernel
+        return permux_kernel
+    except ImportError:
+        import importlib.util
+        p = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                         "permux_kernel.py")
+        if not os.path.exists(p):
+            return None
+        spec = importlib.util.spec_from_file_location("permux_kernel", p)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+
+
+def embed_kernel(root, fetch=None):
+    """Integre le noyau permux (mainline + panfrost) dans le rootfs.
+
+    Terrain 55 : le noyau ChromeOS tient le Mali-G57 en DDK proprio
+    (terrain 54) — Mesa panfrost ne peut pas accelerer dessus. Le
+    noyau permux (linux-image-permux, meme depot APT que les
+    pilotes terrain 37) est embarque (Image, DTBs tarkin, modules)
+    avec les outils Debian d'amorcage (update-initramfs, mkimage,
+    cgpt). L'installateur le signe en slot d'essai avec repli
+    ChromeOS automatique. Desactivable : ASTRA_EMBED_KERNEL=0.
+    Echec = avertissement seulement : sans boot/permux-kernel,
+    l'installateur garde son mode historique mono-noyau.
+    """
+    if fetch is None and os.environ.get("ASTRA_EMBED_KERNEL", "1") == "0":
+        log("== embed_kernel desactive (ASTRA_EMBED_KERNEL=0)")
+        return
+    mod = _load_permux_kernel()
+    if mod is None:
+        log("   [warn] tools/permux_kernel.py introuvable : noyau permux non integre")
+        return
+    try:
+        kver = mod.install_kernel(root, fetch=fetch or _fetch, log=log)
+        log(f"== Noyau permux {kver} integre au rootfs (slot d'essai a l'install)")
+    except Exception as e:
+        log(f"   [warn] noyau permux non integre ({e}) : mode mono-noyau ChromeOS")
+
+
 def transform_root(root, overlay, version):
     log("== Transformation du rootfs pour CM1406...")
     strip_debian_kernel(root)
@@ -623,6 +677,7 @@ def main(argv=None):
         transform_root(root, args.overlay, version)
         embed_extras(root, version)
         embed_gpu(root)
+        embed_kernel(root)
         out_abs = os.path.abspath(args.out)
         os.makedirs(os.path.dirname(out_abs), exist_ok=True)
         pack_rootfs(root, out_abs)

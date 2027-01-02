@@ -1,0 +1,62 @@
+#!/bin/sh
+# Terrain 55 : promotion du slot d'essai du noyau permux (panfrost).
+# Miroir de permux-kernel-check.service : l'installateur signe le
+# noyau permux en slot d'essai (successful=0, essais limites,
+# priorite 15) avec le noyau ChromeOS en repli. Apres 1 minute de
+# session sous le noyau permux, ce script marque le slot comme
+# definitivement reussi (successful=1, tries=0) : le firmware ne
+# rebasculera plus sur le repli. Sans effet sous le noyau ChromeOS,
+# hors double slot, ou si le slot est deja promu.
+set -u
+
+SLOTS=/etc/astra-cm1406/kernel-slots.txt
+[ -f "$SLOTS" ] || exit 0
+
+SLOT=""
+KVER=""
+while IFS='=' read -r k v; do
+  case "$k" in
+    permux_slot) SLOT="$v" ;;
+    permux_kver) KVER="$v" ;;
+  esac
+done < "$SLOTS"
+[ -n "$SLOT" ] && [ -n "$KVER" ] || exit 0
+
+# Uniquement sous le noyau permux vise par l'essai.
+[ "$(uname -r 2>/dev/null)" = "$KVER" ] || exit 0
+
+command -v cgpt >/dev/null 2>&1 || exit 0
+
+ROOT_SRC="$(findmnt -no SOURCE / 2>/dev/null | head -n 1)"
+[ -n "$ROOT_SRC" ] || exit 0
+DISK="$(lsblk -no PKNAME "$ROOT_SRC" 2>/dev/null | head -n 1)"
+[ -n "$DISK" ] || exit 0
+case "$DISK" in
+  /dev/*) ;;
+  *) DISK="/dev/$DISK" ;;
+esac
+[ -b "$DISK" ] || exit 0
+
+# Attendre 1 minute de session effective sous ce noyau (miroir
+# permux : « after 1 minute of open session »). Sans loginctl,
+# le delai seul fait office de garde-fou anti-crash precoce.
+sleep 60
+if command -v loginctl >/dev/null 2>&1; then
+  n=0
+  while [ "$(loginctl list-sessions --no-legend 2>/dev/null | wc -l)" -eq 0 ] \
+        && [ "$n" -lt 30 ]; do
+    sleep 10
+    n=$((n + 1))
+  done
+fi
+
+# Toujours sous le noyau permux ? (pas de bascule/reboot entre-temps)
+[ "$(uname -r 2>/dev/null)" = "$KVER" ] || exit 0
+
+# Deja promu par un passage precedent : rien a faire.
+CUR_OK="$(cgpt show -i "$SLOT" -S "$DISK" 2>/dev/null || echo '?')"
+[ "$CUR_OK" = "1" ] && exit 0
+
+cgpt add -i "$SLOT" -S 1 -T 0 -P 15 "$DISK" >/dev/null 2>&1 || exit 0
+echo "cm1406-kernel-check : slot $SLOT promu (noyau permux $KVER valide apres 1 minute de session)"
+exit 0

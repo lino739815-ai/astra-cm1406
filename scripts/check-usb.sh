@@ -30,8 +30,9 @@ if [[ -z "$DEV" ]]; then
   [[ ${#candidates[@]} -gt 1 ]] && info "Plusieurs cles astra-cm1406 : analyse de la premiere ($DEV). Precisez le peripherique pour une autre."
 fi
 
-ac_is_astra_stick "$DEV" || problem "$DEV n'a pas la forme d'une cle astra-cm1406 (p1 noyau ChromeOS + p2 ASTRA)"
-P1="$(ac_part "$DEV" 1)"; P2="$(ac_part "$DEV" 2)"
+ac_is_astra_stick "$DEV" || problem "$DEV n'a pas la forme d'une cle astra-cm1406 (p1 noyau + racine ASTRA)"
+ROOT_IDX="$(ac_astra_root_index "$DEV")"
+P1="$(ac_part "$DEV" 1)"; P2="$(ac_part "$DEV" "$ROOT_IDX")"
 info "Cle : $DEV"
 cgpt show "$DEV" 2>/dev/null || true
 
@@ -147,12 +148,12 @@ else
 fi
 
 # fstab coherente avec la cle
-want_uuid="$(cgpt show -i 2 -u "$DEV" 2>/dev/null | tr '[:upper:]' '[:lower:]')"
+want_uuid="$(cgpt show -i "$ROOT_IDX" -u "$DEV" 2>/dev/null | tr '[:upper:]' '[:lower:]')"
 fstab_uuid="$(awk '$2 == "/" { print $1 }' "$R/etc/fstab" 2>/dev/null | sed 's/^PARTUUID=//' | tr '[:upper:]' '[:lower:]')"
 if [[ -n "$want_uuid" && "$fstab_uuid" == "$want_uuid" ]]; then
-  ok "fstab : PARTUUID de la racine = celui de p2"
+  ok "fstab : PARTUUID de la racine = celui de p$ROOT_IDX"
 else
-  problem "fstab incoherent (fstab: ${fstab_uuid:-?} / cle p2: ${want_uuid:-?}) — le noyau monterait une autre racine"
+  problem "fstab incoherent (fstab: ${fstab_uuid:-?} / cle p$ROOT_IDX: ${want_uuid:-?}) — le noyau monterait une autre racine"
 fi
 
 # Groupes utilises par les services de l'overlay CM1406
