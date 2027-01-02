@@ -1,0 +1,111 @@
+name: build-mesa (Mesa maison, terrain 56)
+
+# Compile le paquet source Mesa de Debian trixie (Mesa upstream :
+# panfrost OpenGL + gallium-va v4l2_request) sur runner arm64 natif,
+# puis publie les bibliotheques aarch64 en release mesa-v0.1.0.
+# Le builder rootfs (embed_mesa dans tools/make-rootfs.py) et
+# l'installeur (provision_mesa) integrent ce tarball par-dessus le
+# Mesa Debian du rootfs. AUCUN binaire permux (terrain 56, demande
+# utilisateur : notre propre pile graphique, construite par notre CI
+# depuis les sources upstream).
+#
+# Declenchement : manuel (workflow_dispatch), ou push sur main quand
+# ce fichier ou tools/mesa/ changent. Build long (~30-60 min) mais
+# independant du build rootfs : si la release est absente, le
+# builder garde le Mesa Debian du rootfs (panfrost deja present).
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/build-mesa.yml
+      - tools/mesa/**
+
+permissions:
+  contents: write
+
+jobs:
+  build-mesa:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 240
+    container: debian:trixie
+    steps:
+      - name: Sources Debian (deb + deb-src)
+        run: |
+          cat > /etc/apt/sources.list.d/debian.sources <<'EOF'
+          Types: deb deb-src
+          URIs: http://deb.debian.org/debian
+          Suites: trixie trixie-updates
+          Components: main
+          Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+          EOF
+          apt-get update
+
+      - name: Paquet source Mesa
+        run: |
+          apt-get install -y --no-install-recommends dpkg-dev ca-certificates curl jq
+          mkdir -p build && cd build
+          apt-get source mesa -y
+          ls -d mesa-*/
+
+      - name: Dependances de build
+        run: |
+          cd build/mesa-*/
+          apt-get build-dep -y .
+
+      - name: Compilation (.deb arm64 natif)
+        run: |
+          cd build/mesa-*/
+          dpkg-buildpackage -b -aarm64 --no-sign -j"$(nproc)"
+          ls -lh ../*.deb
+
+      - name: Assemblage du tarball Mesa maison
+        run: |
+          cd build
+          mkdir -p stage/usr/lib/aarch64-linux-gnu stage/usr/share/astra-cm1406
+          for deb in libegl-mesa0_*.deb libglx-mesa0_*.deb libgles2_*.deb \
+                     libgbm1_*.deb libgl1-mesa-dri_*.deb \
+                     mesa-va-drivers_*.deb libglapi-mesa_*.deb; do
+            [ -f "$deb" ] || continue
+            echo "extraction de $deb"
+            dpkg-deb -x "$deb" stage
+          done
+          srcver="$(dpkg-deb -f libgl1-mesa-dri_*.deb Version 2>/dev/null | head -n1 || echo inconnue)"
+          printf 'mesa=%s (source Debian trixie upstream, build CI astra-cm1406 %s)\n' \
+            "$srcver" "$(date -u +%FT%TZ)" \
+            > stage/usr/share/astra-cm1406/mesa-ours.version
+          echo "== bibliotheques assemblees :"
+          find stage/usr/lib/aarch64-linux-gnu -maxdepth 1 -type f -o -type l | sort | head -30
+          echo "== pilotes dri pertinents :"
+          ls stage/usr/lib/aarch64-linux-gnu/dri/ | grep -E "panfrost|panthor|v4l2" || echo "(aucun panfrost/v4l2 trouve : VERIFIER la config Mesa)"
+          tar -czf ../astra-mesa-v0.1.0.tar.gz -C stage usr
+          ls -lh ../astra-mesa-v0.1.0.tar.gz
+          echo "MESA_SRC_VERSION=$srcver" >> "$GITHUB_ENV"
+
+      - name: Publication release mesa-v0.1.0
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          api="https://api.github.com/repos/${GITHUB_REPOSITORY}"
+          rel=$(curl -fsSL -H "Authorization: Bearer ${GH_TOKEN}" "${api}/releases/tags/mesa-v0.1.0" || echo "")
+          if [ -z "$rel" ]; then
+            echo "creation de la release mesa-v0.1.0"
+            curl -fsSL -X POST -H "Authorization: Bearer ${GH_TOKEN}" \
+              -d '{"tag_name":"mesa-v0.1.0","name":"Mesa maison v0.1.0 (terrain 56)","body":"Mesa construit par la CI astra-cm1406 depuis le paquet source Debian trixie (Mesa upstream, panfrost + gallium-va). Aucun binaire permux."}' \
+              "${api}/releases" > /tmp/rel.json
+          else
+            printf '%s' "$rel" > /tmp/rel.json
+          fi
+          rid=$(jq -r .id /tmp/rel.json)
+          # Remplacer l'asset existant s'il y en a un (re-run).
+          aid=$(jq -r '.assets[]? | select(.name=="astra-mesa-v0.1.0.tar.gz") | .id' /tmp/rel.json)
+          if [ -n "$aid" ]; then
+            curl -fsSL -X DELETE -H "Authorization: Bearer ${GH_TOKEN}" "${api}/releases/assets/${aid}" || true
+          fi
+          curl -fsSL -X POST -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Content-Type: application/gzip" \
+            --data-binary @astra-mesa-v0.1.0.tar.gz \
+            "https://uploads.github.com/repos/${GITHUB_REPOSITORY}/releases/${rid}/assets?name=astra-mesa-v0.1.0.tar.gz"
+          echo "release mesa-v0.1.0 mise a jour (Mesa source ${MESA_SRC_VERSION:-inconnue})"

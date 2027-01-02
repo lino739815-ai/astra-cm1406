@@ -648,22 +648,30 @@ else
   provision_iw "$MNT"
 fi
 
-provision_gpu() { # racine du rootfs assemblee $1 — pilotes GPU permux (terrain 37)
-  # Mesa 26.3 (panfrost OpenGL ameliore + panvk Vulkan experimental +
-  # VAAPI MT8189) depuis le depot APT permux, comme au build CI
-  # (embed_gpu). Non bloquant : en cas d'echec, le Mesa Debian du
-  # rootfs reste en place et le bureau demarre quand meme.
-  echo "== Telechargement des pilotes GPU permux (Mesa 26.3 pour Mali-G57)..."
-  python3 "$REPO_ROOT/tools/permux_gpu.py" install "$1" \
-    || echo "[!] GPU permux non installee : Mesa Debian conserve." >&2
+provision_mesa() { # racine du rootfs assemblee $1 — Mesa maison (terrain 56)
+  # Notre Mesa compile en CI depuis les sources upstream/Debian
+  # (release mesa-v0.1.0) — JAMAIS les binaires permux (retires au
+  # terrain 56, demande utilisateur). Non bloquant : en cas d'echec,
+  # le Mesa Debian du rootfs reste en place (panfrost y est deja
+  # present ; il accelere sous le noyau d'essai terrain 55).
+  local mesa_url="https://github.com/lino739815-ai/astra-cm1406/releases/download/mesa-v0.1.0/astra-mesa-v0.1.0.tar.gz"
+  echo "== Telechargement du Mesa maison (release mesa-v0.1.0)..."
+  local tmp="$1/var/tmp/astra-mesa.tar.gz"
+  mkdir -p "$(dirname "$tmp")"
+  if curl -fsSL --retry 3 -o "$tmp" "$mesa_url" && bsdtar -xpf "$tmp" -C "$1"; then
+    echo "   Mesa maison installe : $(cat "$1/usr/share/astra-cm1406/mesa-ours.version" 2>/dev/null || echo '?')"
+  else
+    echo "[!] Mesa maison non telecharge : Mesa Debian conserve (panfrost present)." >&2
+  fi
+  rm -f "$tmp"
 }
 
 if (( DRY_RUN )); then
-  echo "== [dry-run] pilotes GPU permux provisionnes si absents du rootfs."
-elif [[ ! -f "$MNT/usr/lib/permux/gl/lib/libEGL_mesa.so.0" ]]; then
-  provision_gpu "$MNT"
+  echo "== [dry-run] Mesa maison provisionne si absent du rootfs."
+elif [[ ! -f "$MNT/usr/share/astra-cm1406/mesa-ours.version" ]]; then
+  provision_mesa "$MNT"
 else
-  echo "== Pilotes GPU permux deja presents dans le rootfs (tarball a jour)."
+  echo "== Mesa maison deja present dans le rootfs ($(cat "$MNT/usr/share/astra-cm1406/mesa-ours.version" 2>/dev/null))."
 fi
 
 ROOT_PARTUUID="$(blkid -s PARTUUID -o value "$part_root" 2>/dev/null || true)"

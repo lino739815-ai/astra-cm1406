@@ -819,29 +819,47 @@ class TestWifiOverlay(unittest.TestCase):
         self.assertIn("mem_sleep", boot)
         self.assertIn("sleep.json", boot)
 
-    def test_terrain37_gpu_permux(self):
-        # Terrain 37 : pilotes GPU permux (Mesa 26.3 panfrost/panvk/VAAPI).
-        # Overlay : environnement de session (PAN_MESA_DEBUG=gl3 comme
-        # leur Xsession), ld.so.conf.d vers leur lib a cote, service
-        # ldconfig au boot. Builder + installateur branchent permux_gpu.
-        env = (ROOT / "hardware/overlay/etc/astra/environment").read_text()
-        self.assertIn("PAN_MESA_DEBUG=gl3", env)
+    def test_terrain56_mesa_maison(self):
+        # Terrain 56 (demande utilisateur) : plus AUCUN binaire GPU
+        # permux. Notre Mesa est construit par la CI depuis le
+        # paquet source Debian trixie (Mesa upstream panfrost +
+        # gallium-va), publie en release mesa-v0.1.0, integre par
+        # embed_mesa (builder) / provision_mesa (installateur).
+        # L'ancien conf ld.so permux et le chemin VAAPI dedie ont
+        # disparu ; environnement : gl3,nocrc, v4l2_request standard.
+        ov = ROOT / "hardware/overlay"
+        env = (ov / "etc/astra/environment").read_text()
+        self.assertIn("PAN_MESA_DEBUG=gl3,nocrc", env)
         self.assertIn("GDK_DISABLE=vulkan", env)
         self.assertIn("LIBVA_DRIVER_NAME=v4l2_request", env)
-        conf = (ROOT / "hardware/overlay/etc/ld.so.conf.d/"
-                "00-permux-opengl.conf").read_text()
-        self.assertIn("/usr/lib/permux/gl/lib", conf)
-        svc = (ROOT / "hardware/overlay/System/Library/Astra/services/"
+        self.assertNotIn("/usr/local/lib/va", env)
+        self.assertFalse(
+            (ov / "etc/ld.so.conf.d/00-permux-opengl.conf").exists())
+        svc = (ov / "System/Library/Astra/services/"
                "cm1406-gpu.service").read_text()
         self.assertIn("ldconfig", svc)
+        self.assertNotIn("permux", svc.lower())
         builder = (ROOT / "tools/make-rootfs.py").read_text()
-        self.assertIn("embed_gpu", builder)
-        self.assertIn("permux_gpu", builder)
+        self.assertIn("embed_mesa", builder)
+        self.assertIn("mesa-v0.1.0", builder)
+        self.assertIn("ASTRA_EMBED_MESA", builder)
+        self.assertNotIn("install_gpu", builder)
+        self.assertNotIn("def embed_gpu", builder)
         inst = (ROOT / "install/install-usb.sh").read_text()
-        self.assertIn("provision_gpu", inst)
-        self.assertIn("permux_gpu.py", inst)
+        self.assertIn("provision_mesa", inst)
+        self.assertIn("mesa-v0.1.0", inst)
+        self.assertNotIn("provision_gpu", inst)
+        self.assertNotIn("permux_gpu.py", inst)
+        # permux_gpu.py subsiste comme bibliotheque d'aide .deb/index
+        # pour le noyau (terrain 55), plus comme fournisseur GPU.
         self.assertTrue((ROOT / "tools/permux_gpu.py").exists())
-
+        # Workflow CI : build Mesa depuis les sources Debian.
+        wf = (ROOT / ".github/workflows/build-mesa.yml").read_text()
+        self.assertIn("apt-get source mesa", wf)
+        self.assertIn("dpkg-buildpackage", wf)
+        self.assertIn("mesa-v0.1.0", wf)
+        self.assertIn("astra-mesa-v0.1.0.tar.gz", wf)
+        self.assertIn("mesa-ours.version", wf)
     def test_terrain38_sans_verifications_sha(self):
         # Terrain 38 (demande utilisateur) : plus aucune verification
         # SHA256 dans l'installateur ni dans le provisionnement GPU —
