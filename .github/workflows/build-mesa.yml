@@ -35,6 +35,8 @@ jobs:
         run: |
           # trixie SEUL (pas -updates) : melanger les suites casse les
           # versions exactes libc6-dev/libzstd-dev (constat CI terrain 56).
+          # Purge defensive des autres sources de l'image + pin trixie.
+          rm -f /etc/apt/sources.list /etc/apt/sources.list.d/*.list
           cat > /etc/apt/sources.list.d/debian.sources <<'EOF'
           Types: deb deb-src
           URIs: http://deb.debian.org/debian
@@ -42,7 +44,14 @@ jobs:
           Components: main
           Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
           EOF
+          cat > /etc/apt/preferences.d/99-trixie-stable <<'EOF'
+          Package: *
+          Pin: release n=trixie
+          Pin-Priority: 1000
+          EOF
           apt-get update
+          echo "::notice::suites actives: $(grep -h '^Suites:' /etc/apt/sources.list.d/debian.sources)"
+          apt-cache policy libc6 libc6-dev libzstd1 libzstd-dev | grep -E "^[a-z]|Candidate:" | tr '\n' ' ' | while IFS= read -r l; do echo "::notice::apt: $l"; done
 
       - name: Paquet source Mesa
         run: |
