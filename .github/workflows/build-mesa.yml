@@ -75,18 +75,6 @@ jobs:
           fi
           echo "::notice::suites actives: $(grep -h '^Suites:' /etc/apt/sources.list.d/debian.sources)"
           for pkg in libc6 libc6-dev libzstd1 libzstd-dev; do apt-cache policy $pkg 2>&1 | head -3 | while IFS= read -r l; do echo "::notice::policy: $l"; done; done
-          # Alignement runtime <-> -dev : dans l'archive du moment, les
-          # libs runtime sont en deb13u6 mais les -dev livrees exigent
-          # encore deb13u5 (transition de point-release). Installer les
-          # -dev avec downgrades autorises fait retomber le runtime a la
-          # version exigeee : paire coherente pour build-dep ensuite.
-          if ! apt-get install -y --allow-downgrades libc6-dev libc6-dbg libzstd-dev > /tmp/align.log 2>&1; then
-            echo "::error::alignement -dev en echec"
-            tail -20 /tmp/align.log | while IFS= read -r l; do echo "::error::align: $l"; done
-            exit 1
-          fi
-          apt-cache policy libc6 libc6-dev | grep -E "^[a-z]|Candidate:|Installed:" | while IFS= read -r l; do echo "::notice::post-align: $l"; done
-
       - name: Paquet source Mesa
         run: |
           : > /tmp/src.log
@@ -98,7 +86,7 @@ jobs:
           command -v jq >/dev/null || need="$need jq"
           if [ -n "$need" ]; then
             echo "::notice::installation conditionnelle:$need"
-            if ! apt-get install -y --no-install-recommends $need >> /tmp/src.log 2>&1; then
+            if ! apt-get install -y --allow-downgrades --no-install-recommends $need >> /tmp/src.log 2>&1; then
               grep -A25 "unmet dependencies" /tmp/src.log | while IFS= read -r l; do echo "::error::src-install: $l"; done
               tail -10 /tmp/src.log | while IFS= read -r l; do echo "::error::src-install-tail: $l"; done
               exit 1
@@ -116,10 +104,10 @@ jobs:
           apt-get update
           cd build/mesa-*/
           annote() { grep -A40 "unmet dependencies" "$1" | while IFS= read -r line; do echo "::error::bd: $line"; done; }
-          if ! apt-get build-dep -y --no-install-recommends mesa > /tmp/builddep.log 2>&1; then
+          if ! apt-get build-dep -y --allow-downgrades --no-install-recommends mesa > /tmp/builddep.log 2>&1; then
             echo "apt-get build-dep mesa a echoue, essai de la forme locale '.'"
             annote /tmp/builddep.log
-            if ! apt-get build-dep -y --no-install-recommends . > /tmp/builddep2.log 2>&1; then
+            if ! apt-get build-dep -y --allow-downgrades --no-install-recommends . > /tmp/builddep2.log 2>&1; then
               annote /tmp/builddep2.log
               echo "::error::bd-check: $(dpkg-checkbuilddeps 2>&1 | head -5)"
               exit 1
