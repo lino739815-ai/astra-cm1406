@@ -132,7 +132,7 @@ jobs:
           command -v jq >/dev/null || echo "::error::jq absent (publication a risque)"
           mkdir -p build && cd build
           : > /tmp/src.log
-          if ! apt-get -o Acquire::Retries=3 source mesa -y >> /tmp/src.log 2>&1; then
+          if ! apt-get source mesa -y >> /tmp/src.log 2>&1; then
             tail -25 /tmp/src.log | while IFS= read -r l; do echo "::error::src-get: $l"; done
             exit 1
           fi
