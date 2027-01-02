@@ -33,13 +33,15 @@ jobs:
     steps:
       - name: Sources Debian (deb + deb-src)
         run: |
-          # trixie SEUL (pas -updates) : melanger les suites casse les
-          # versions exactes libc6-dev/libzstd-dev (constat CI terrain 56).
+          # Snapshot Debian fige (2025-12-01) : archive toujours coherente
+          # en interne. deb.debian.org trixie courant est, au moment du
+          # terrain 56, en pleine transition de point-release (runtime
+          # deb13u6 vs -dev deb13u5) et rend build-dep impossible.
           # Purge defensive des autres sources apt de l'image.
           rm -f /etc/apt/sources.list /etc/apt/sources.list.d/*.list
           cat > /etc/apt/sources.list.d/debian.sources <<'EOF'
           Types: deb deb-src
-          URIs: http://deb.debian.org/debian
+          URIs: https://snapshot.debian.org/archive/debian/20251201T000000Z/
           Suites: trixie
           Components: main
           Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
