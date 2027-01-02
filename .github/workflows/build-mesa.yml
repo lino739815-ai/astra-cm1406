@@ -53,15 +53,18 @@ jobs:
         run: |
           apt-get update
           cd build/mesa-*/
+          annote() { grep -A40 "unmet dependencies" "$1" | while IFS= read -r line; do echo "::error::bd: $line"; done; }
           if ! apt-get build-dep -y --no-install-recommends mesa > /tmp/builddep.log 2>&1; then
             echo "apt-get build-dep mesa a echoue, essai de la forme locale '.'"
-            tail -c 2500 /tmp/builddep.log | while IFS= read -r line; do echo "::error::build-dep: $line"; done
-            if ! apt-get build-dep -y --no-install-recommends . >> /tmp/builddep.log 2>&1; then
-              tail -c 3500 /tmp/builddep.log | while IFS= read -r line; do echo "::error::build-dep(.): $line"; done
+            annote /tmp/builddep.log
+            if ! apt-get build-dep -y --no-install-recommends . > /tmp/builddep2.log 2>&1; then
+              annote /tmp/builddep2.log
+              echo "::error::bd-check: $(dpkg-checkbuilddeps 2>&1 | head -5)"
               exit 1
             fi
           fi
           tail -5 /tmp/builddep.log
+          dpkg-checkbuilddeps && echo "dependances de build satisfaites"
 
       - name: Compilation (.deb arm64 natif)
         run: |
