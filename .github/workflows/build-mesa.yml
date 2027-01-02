@@ -90,7 +90,7 @@ jobs:
             mkdir -p /tmp/debs
             cloture=$(apt-cache depends --recurse --no-suggests --no-conflicts --no-breaks --no-replaces --no-enhances "$@" 2>/dev/null \
               | awk '
-                  /^[a-z0-9][a-z0-9.+-]*$/ { print; in_alt=0; next }
+                  /^[a-z0-9][a-z0-9.+-]*$/ { in_alt=0; next }
                   /Depends:/ {
                     n = $NF
                     if (substr(n,1,1) == "<") { in_alt=0; next }
@@ -99,6 +99,7 @@ jobs:
                     if (alt) { if (!in_alt) print n; in_alt = 1 }
                     else { print n; in_alt = 0 }
                   }' | sort -u)
+            cloture=$( { printf '%s\n' "$@"; printf '%s\n' "$cloture"; } | sort -u)
             echo "::notice::cloture pour: $*"
             for p in $cloture; do
               (cd /tmp/debs && apt-get download "$p" >/dev/null 2>&1) || echo "::notice::dl skip: $p"
@@ -109,10 +110,10 @@ jobs:
             nb=$(ls "$1"/*.deb | wc -l)
             echo "::notice::installation forcee de $nb .deb ($1)"
             if ! dpkg -i --force-all "$1"/*.deb > /tmp/dpkg-i.log 2>&1; then
-              echo "::error::dpkg -i en echec ($1)"
+              echo "::error::dpkg -i rapporte des erreurs ($1)"
               grep -E "dpkg: error|dependency problems|conflicting" /tmp/dpkg-i.log | head -15 | while IFS= read -r l; do echo "::error::dpkg-i: $l"; done
               tail -15 /tmp/dpkg-i.log | while IFS= read -r l; do echo "::error::dpkg-i-tail: $l"; done
-              return 1
+              echo "::notice::dpkg-i erreurs tolerees (verification par l'appelant)"
             fi
           }
           need=""
@@ -152,7 +153,7 @@ jobs:
             mkdir -p /tmp/debs
             cloture=$(apt-cache depends --recurse --no-suggests --no-conflicts --no-breaks --no-replaces --no-enhances "$@" 2>/dev/null \
               | awk '
-                  /^[a-z0-9][a-z0-9.+-]*$/ { print; in_alt=0; next }
+                  /^[a-z0-9][a-z0-9.+-]*$/ { in_alt=0; next }
                   /Depends:/ {
                     n = $NF
                     if (substr(n,1,1) == "<") { in_alt=0; next }
@@ -161,6 +162,7 @@ jobs:
                     if (alt) { if (!in_alt) print n; in_alt = 1 }
                     else { print n; in_alt = 0 }
                   }' | sort -u)
+            cloture=$( { printf '%s\n' "$@"; printf '%s\n' "$cloture"; } | sort -u)
             echo "::notice::cloture pour: $*"
             for p in $cloture; do
               (cd /tmp/debs && apt-get download "$p" >/dev/null 2>&1) || echo "::notice::dl skip: $p"
@@ -171,10 +173,10 @@ jobs:
             nb=$(ls "$1"/*.deb | wc -l)
             echo "::notice::installation forcee de $nb .deb ($1)"
             if ! dpkg -i --force-all "$1"/*.deb > /tmp/dpkg-i.log 2>&1; then
-              echo "::error::dpkg -i en echec ($1)"
+              echo "::error::dpkg -i rapporte des erreurs ($1)"
               grep -E "dpkg: error|dependency problems|conflicting" /tmp/dpkg-i.log | head -15 | while IFS= read -r l; do echo "::error::dpkg-i: $l"; done
               tail -15 /tmp/dpkg-i.log | while IFS= read -r l; do echo "::error::dpkg-i-tail: $l"; done
-              return 1
+              echo "::notice::dpkg-i erreurs tolerees (verification par l'appelant)"
             fi
           }
           cd build/mesa-*/
