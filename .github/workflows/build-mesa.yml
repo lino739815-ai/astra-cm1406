@@ -69,15 +69,15 @@ jobs:
       - name: Paquet source Mesa
         run: |
           : > /tmp/src.log
-          apt-get install -y --no-install-recommends dpkg-dev ca-certificates curl jq >> /tmp/src.log 2>&1; rc=$?
-          if [ $rc -ne 0 ]; then
-            echo "::error::apt-install rc=$rc (tentative 1)"
+          # NB: formes conditionnelles partout (bash -e des steps GH
+          # tuerait le step avant la capture d'erreur sinon).
+          if ! apt-get install -y --no-install-recommends dpkg-dev ca-certificates curl jq >> /tmp/src.log 2>&1; then
+            echo "::error::apt-install tentative 1 en echec"
             tail -25 /tmp/src.log | while IFS= read -r l; do echo "::error::src-install: $l"; done
             dmesg 2>/dev/null | grep -iE "out of memory|oom|killed process" | tail -3 | while IFS= read -r l; do echo "::error::dmesg: $l"; done
             echo "retry apt-get install..."
-            apt-get install -y --no-install-recommends dpkg-dev ca-certificates curl jq >> /tmp/src.log 2>&1; rc=$?
-            if [ $rc -ne 0 ]; then
-              echo "::error::apt-install rc=$rc (tentative 2)"
+            if ! apt-get install -y --no-install-recommends dpkg-dev ca-certificates curl jq >> /tmp/src.log 2>&1; then
+              echo "::error::apt-install tentative 2 en echec"
               tail -25 /tmp/src.log | while IFS= read -r l; do echo "::error::src-install2: $l"; done
               exit 1
             fi
