@@ -33,7 +33,7 @@ jobs:
     steps:
       - name: Sources Debian (deb + deb-src)
         run: |
-          # Snapshot Debian fige (2025-12-01) en HTTP (constat CI : le
+          # Snapshot Debian fige (2026-12-01, recent vs l'image) en HTTP (constat CI : le
           # HTTPS y echoue en verification de certificat dans le
           # conteneur ; l'integrite reste assuree par la signature GPG).
           # Archive toujours coherente
@@ -44,17 +44,18 @@ jobs:
           rm -f /etc/apt/sources.list /etc/apt/sources.list.d/*.list
           cat > /etc/apt/sources.list.d/debian.sources <<'EOF'
           Types: deb deb-src
-          URIs: http://snapshot.debian.org/archive/debian/20251201T000000Z/
+          URIs: http://snapshot.debian.org/archive/debian/20261201T000000Z/
           Suites: trixie
           Components: main
           Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
           EOF
           # Snapshot Debian : Release expire -> apt l'ignore sans ce reglage.
           printf 'Acquire::Check-Valid-Until "false";\n' > /etc/apt/apt.conf.d/99snapshot
+          snap_ok=1
           if ! apt-get update > /tmp/apt-update.log 2>&1; then
-            echo "::error::apt-get update (snapshot) en echec"
+            snap_ok=0
+            echo "::error::apt-get update (snapshot) en echec, repli deb.debian.org"
             tail -20 /tmp/apt-update.log | while IFS= read -r l; do echo "::error::upd: $l"; done
-            exit 1
           fi
           tail -6 /tmp/apt-update.log | while IFS= read -r l; do echo "::notice::upd: $l"; done
           ls /var/lib/apt/lists/ | head -8 | while IFS= read -r l; do echo "::notice::lists: $l"; done
@@ -62,7 +63,7 @@ jobs:
           # (constat CI terrain 56 : indices snapshot ignores par apt).
           cand_dpkg="$(apt-cache policy dpkg-dev 2>/dev/null | awk '/Candidate:/{print $2}')"
           echo "::notice::dpkg-dev candidat: ${cand_dpkg:-vide}"
-          if [ -z "$cand_dpkg" ] || [ "$cand_dpkg" = "(none)" ]; then
+          if [ "$snap_ok" -eq 0 ] || [ -z "$cand_dpkg" ] || [ "$cand_dpkg" = "(none)" ]; then
             echo "::notice::repli deb.debian.org trixie + updates"
             sed -i 's|URIs: .*|URIs: http://deb.debian.org/debian|' /etc/apt/sources.list.d/debian.sources
             sed -i 's/^Suites: trixie$/Suites: trixie trixie-updates/' /etc/apt/sources.list.d/debian.sources
@@ -100,7 +101,8 @@ jobs:
           if [ -n "$need" ]; then
             echo "::notice::installation conditionnelle:$need"
             if ! apt-get install -y --no-install-recommends $need >> /tmp/src.log 2>&1; then
-              tail -25 /tmp/src.log | while IFS= read -r l; do echo "::error::src-install: $l"; done
+              grep -A25 "unmet dependencies" /tmp/src.log | while IFS= read -r l; do echo "::error::src-install: $l"; done
+              tail -10 /tmp/src.log | while IFS= read -r l; do echo "::error::src-install-tail: $l"; done
               exit 1
             fi
           fi
