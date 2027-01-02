@@ -77,22 +77,61 @@ jobs:
           for pkg in libc6 libc6-dev libzstd1 libzstd-dev; do apt-cache policy $pkg 2>&1 | head -3 | while IFS= read -r l; do echo "::notice::policy: $l"; done; done
       - name: Paquet source Mesa
         run: |
-          : > /tmp/src.log
-          # N'installer que les outils absents de l'image (dpkg-source y
-          # est normalement deja present). Formes conditionnelles (bash -e).
+          # Outils de build : les transactions apt (install) echouent
+          # contre l'image (versions runtime de l'image plus recentes
+          # que le snapshot, solveur bloque malgre --allow-downgrades).
+          # Contournement : telechargement des .deb candidats du
+          # snapshot (apt-get download, aucune resolution) puis
+          # installation dpkg --force-depends en une transaction.
+          # Conteneur jetable : les incoherences de versions forcees
+          # n'ont pas de consequence durable.
+          export DEBIAN_FRONTEND=noninteractive
+          telecharge_cloture() {
+            mkdir -p /tmp/debs
+            cloture=$(apt-cache depends --recurse --no-suggests --no-conflicts --no-breaks --no-replaces --no-enhances "$@" 2>/dev/null \
+              | awk '
+                  /^[a-z0-9][a-z0-9.+-]*$/ { print; in_alt=0; next }
+                  /Depends:/ {
+                    n = $NF
+                    alt = (substr(n,1,1) == "|") || ($0 ~ /\|Depends:/)
+                    sub(/^\|/, "", n); sub(/:.*/, "", n)
+                    if (alt) { if (!in_alt) print n; in_alt = 1 }
+                    else { print n; in_alt = 0 }
+                  }' | sort -u)
+            echo "::notice::cloture pour: $*"
+            for p in $cloture; do
+              (cd /tmp/debs && apt-get download "$p" >/dev/null 2>&1) || echo "::notice::dl skip: $p"
+            done
+          }
+          installe_debs() {
+            ls "$1"/*.deb >/dev/null 2>&1 || { echo "::error::aucun .deb dans $1"; return 1; }
+            nb=$(ls "$1"/*.deb | wc -l)
+            echo "::notice::installation forcee de $nb .deb ($1)"
+            if ! dpkg -i --force-depends "$1"/*.deb > /tmp/dpkg-i.log 2>&1; then
+              echo "::error::dpkg -i en echec ($1)"
+              grep -E "dpkg: error|dependency problems|conflicting" /tmp/dpkg-i.log | head -15 | while IFS= read -r l; do echo "::error::dpkg-i: $l"; done
+              tail -15 /tmp/dpkg-i.log | while IFS= read -r l; do echo "::error::dpkg-i-tail: $l"; done
+              return 1
+            fi
+          }
           need=""
           command -v dpkg-source >/dev/null || need="$need dpkg-dev"
           command -v curl >/dev/null || need="$need curl"
           command -v jq >/dev/null || need="$need jq"
           if [ -n "$need" ]; then
-            echo "::notice::installation conditionnelle:$need"
-            if ! apt-get install -y --allow-downgrades --no-install-recommends $need >> /tmp/src.log 2>&1; then
-              grep -A25 "unmet dependencies" /tmp/src.log | while IFS= read -r l; do echo "::error::src-install: $l"; done
-              tail -10 /tmp/src.log | while IFS= read -r l; do echo "::error::src-install-tail: $l"; done
-              exit 1
-            fi
+            echo "::notice::outils a installer (download):$need"
+            telecharge_cloture $need
+            installe_debs /tmp/debs || exit 1
           fi
+          if ! command -v dpkg-source >/dev/null; then
+            echo "::error::dpkg-source toujours absent apres installation"
+            ls /tmp/debs/ 2>/dev/null | head -20 | while IFS= read -r l; do echo "::error::deb: $l"; done
+            exit 1
+          fi
+          command -v curl >/dev/null || echo "::error::curl absent (publication a risque)"
+          command -v jq >/dev/null || echo "::error::jq absent (publication a risque)"
           mkdir -p build && cd build
+          : > /tmp/src.log
           if ! apt-get -o Acquire::Retries=3 source mesa -y >> /tmp/src.log 2>&1; then
             tail -25 /tmp/src.log | while IFS= read -r l; do echo "::error::src-get: $l"; done
             exit 1
@@ -101,20 +140,76 @@ jobs:
 
       - name: Dependances de build
         run: |
-          apt-get update
-          cd build/mesa-*/
-          annote() { grep -A40 "unmet dependencies" "$1" | while IFS= read -r line; do echo "::error::bd: $line"; done; }
-          if ! apt-get build-dep -y --allow-downgrades --no-install-recommends mesa > /tmp/builddep.log 2>&1; then
-            echo "apt-get build-dep mesa a echoue, essai de la forme locale '.'"
-            annote /tmp/builddep.log
-            if ! apt-get build-dep -y --allow-downgrades --no-install-recommends . > /tmp/builddep2.log 2>&1; then
-              annote /tmp/builddep2.log
-              echo "::error::bd-check: $(dpkg-checkbuilddeps 2>&1 | head -5)"
-              exit 1
+          # Meme contournement que pour les outils : apt build-dep est
+          # bloque par le solveur (image plus recente que le snapshot).
+          # Noms extraits de debian/control, cloture telechargee,
+          # installation dpkg --force-depends, puis verification
+          # dpkg-checkbuilddeps avec rattrapage des fournisseurs de
+          # paquets virtuels (ex. debhelper-compat -> debhelper).
+          export DEBIAN_FRONTEND=noninteractive
+          telecharge_cloture() {
+            mkdir -p /tmp/debs
+            cloture=$(apt-cache depends --recurse --no-suggests --no-conflicts --no-breaks --no-replaces --no-enhances "$@" 2>/dev/null \
+              | awk '
+                  /^[a-z0-9][a-z0-9.+-]*$/ { print; in_alt=0; next }
+                  /Depends:/ {
+                    n = $NF
+                    alt = (substr(n,1,1) == "|") || ($0 ~ /\|Depends:/)
+                    sub(/^\|/, "", n); sub(/:.*/, "", n)
+                    if (alt) { if (!in_alt) print n; in_alt = 1 }
+                    else { print n; in_alt = 0 }
+                  }' | sort -u)
+            echo "::notice::cloture pour: $*"
+            for p in $cloture; do
+              (cd /tmp/debs && apt-get download "$p" >/dev/null 2>&1) || echo "::notice::dl skip: $p"
+            done
+          }
+          installe_debs() {
+            ls "$1"/*.deb >/dev/null 2>&1 || { echo "::error::aucun .deb dans $1"; return 1; }
+            nb=$(ls "$1"/*.deb | wc -l)
+            echo "::notice::installation forcee de $nb .deb ($1)"
+            if ! dpkg -i --force-depends "$1"/*.deb > /tmp/dpkg-i.log 2>&1; then
+              echo "::error::dpkg -i en echec ($1)"
+              grep -E "dpkg: error|dependency problems|conflicting" /tmp/dpkg-i.log | head -15 | while IFS= read -r l; do echo "::error::dpkg-i: $l"; done
+              tail -15 /tmp/dpkg-i.log | while IFS= read -r l; do echo "::error::dpkg-i-tail: $l"; done
+              return 1
             fi
+          }
+          cd build/mesa-*/
+          awk '
+            /^Build-Depends:/ { f=1; sub(/^[^:]*:[ \t]*/, ""); print; next }
+            /^Build-Depends-Indep:/ { f=1; sub(/^[^:]*:[ \t]*/, ""); print; next }
+            /^[A-Za-z][A-Za-z0-9-]*:/ { f=0 }
+            f { print }
+          ' debian/control \
+          | tr '\n,' '\n\n' \
+          | sed -E 's/[ \t(\[<|:].*$//; s/^[ \t]+//' \
+          | grep -E '^[a-z0-9][a-z0-9.+-]+$' | sort -u > /tmp/builddeps.txt
+          grep -qx debhelper /tmp/builddeps.txt || echo debhelper >> /tmp/builddeps.txt
+          echo "::notice::build-deps nommes: $(wc -l < /tmp/builddeps.txt)"
+          telecharge_cloture $(cat /tmp/builddeps.txt)
+          installe_debs /tmp/debs || exit 1
+          reste=$(dpkg-checkbuilddeps 2>&1 || true)
+          if [ -n "$reste" ]; then
+            printf '%s\n' "$reste" | while IFS= read -r l; do echo "::error::bd-reste: $l"; done
+            manquants=$(printf '%s\n' "$reste" | tr '\n,' '  ' | sed -n 's/.*Unmet build dependencies:[[:space:]]*//p' | tr ' ' '\n' | grep -E '^[a-z0-9][a-z0-9.+-]+$' | sort -u)
+            for m in $manquants; do
+              p=$(apt-cache showpkg "$m" 2>/dev/null | awk '/^Reverse Provides:/{f=1;next} f&&NF{print $1; exit}')
+              if [ -n "$p" ]; then
+                echo "::notice::fournisseur de $m: $p"
+                telecharge_cloture "$p"
+              else
+                echo "::notice::aucun fournisseur trouve pour $m"
+              fi
+            done
+            installe_debs /tmp/debs || exit 1
+            reste=$(dpkg-checkbuilddeps 2>&1 || true)
           fi
-          tail -5 /tmp/builddep.log
-          dpkg-checkbuilddeps && echo "dependances de build satisfaites"
+          if [ -n "$reste" ]; then
+            printf '%s\n' "$reste" | while IFS= read -r l; do echo "::error::bd-reste-final: $l"; done
+            exit 1
+          fi
+          echo "dependances de build satisfaites"
 
       - name: Compilation (.deb arm64 natif)
         run: |
