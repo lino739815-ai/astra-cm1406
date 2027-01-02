@@ -33,7 +33,7 @@ jobs:
     steps:
       - name: Sources Debian (deb + deb-src)
         run: |
-          # Snapshot Debian fige (2026-12-01, recent vs l'image) en HTTP (constat CI : le
+          # Snapshot Debian fige (2025-09-01, juste apres la sortie de trixie) en HTTP (constat CI : le
           # HTTPS y echoue en verification de certificat dans le
           # conteneur ; l'integrite reste assuree par la signature GPG).
           # Archive toujours coherente
@@ -44,7 +44,7 @@ jobs:
           rm -f /etc/apt/sources.list /etc/apt/sources.list.d/*.list
           cat > /etc/apt/sources.list.d/debian.sources <<'EOF'
           Types: deb deb-src
-          URIs: http://snapshot.debian.org/archive/debian/20261201T000000Z/
+          URIs: http://snapshot.debian.org/archive/debian/20250901T000000Z/
           Suites: trixie
           Components: main
           Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
@@ -74,7 +74,7 @@ jobs:
             fi
           fi
           echo "::notice::suites actives: $(grep -h '^Suites:' /etc/apt/sources.list.d/debian.sources)"
-          for pkg in libc6 libzstd1; do apt-cache policy $pkg 2>&1 | head -3 | while IFS= read -r l; do echo "::notice::policy: $l"; done; done
+          for pkg in libc6 libc6-dev libzstd1 libzstd-dev; do apt-cache policy $pkg 2>&1 | head -3 | while IFS= read -r l; do echo "::notice::policy: $l"; done; done
           # Alignement runtime <-> -dev : dans l'archive du moment, les
           # libs runtime sont en deb13u6 mais les -dev livrees exigent
           # encore deb13u5 (transition de point-release). Installer les
